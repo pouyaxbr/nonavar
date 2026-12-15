@@ -34,11 +34,11 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 
 ## 🧪 یه بار امتحانش کن
 
-```bash
-git -c pager.diff=delta diff
-```
+برای اینکه `git diff` معمولی خروجی رو با دلتا نشون بده، یک‌بار این دستور رو بزن:
 
-توی یه پروژه Git با تغییرهای stageنشده بزن. این تغییر فقط برای همین اجراست؛ `git diff` عادی دست‌نخورده می‌مونه.
+```bash
+git config --global pager.diff delta
+```
 
 ---
 
