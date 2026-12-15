@@ -1,0 +1,22 @@
+format = "[](#313244)$directory[](#313244) $git_branch$git_status$character"
+add_newline = true
+
+[directory]
+style = "bg:#313244 fg:#89b4fa bold"
+format = "[   $path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+truncate_to_repo = false
+
+[git_branch]
+symbol = ""
+style = "bg:#313244 fg:#f38ba8 bold"
+format = "[](#313244)[ $symbol $branch ]($style)[](#313244) "
+
+[git_status]
+style = "bg:#313244 fg:#f9e2af bold"
+format = "([](#313244)[ $all_status$ahead_behind ]($style)[](#313244) )"
+
+[character]
+success_symbol = "[❯](bold green) "
+error_symbol = "[❯](bold red) "

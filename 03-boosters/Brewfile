@@ -1,0 +1,7 @@
+brew "atuin"
+brew "bat"
+brew "eza"
+brew "git-delta"
+brew "ripgrep"
+brew "tlrc"
+brew "zoxide"

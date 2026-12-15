@@ -1,0 +1,6 @@
+brew "git"
+brew "gh"
+brew "node@24"
+brew "pnpm"
+brew "python@3.14"
+brew "ipython"
