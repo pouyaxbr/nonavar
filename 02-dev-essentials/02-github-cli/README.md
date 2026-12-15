@@ -8,17 +8,17 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب گیت‌هاب سی‌ال‌آی، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./02-dev-essentials/install install github-cli
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev/github-cli
 ```
 
-برای دستورهای حساب و ریپو، اول با `gh auth login` وارد شو.
+برای دسترسی به حساب و ریپوها، اول با `gh auth login` وارد شو.
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>الزامات توسعه</kbd>
 
 این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
 
@@ -26,7 +26,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -52,4 +52,4 @@ gh pr list
 
 ---
 
-<p dir="rtl"><a href="../03-node/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
+<p dir="rtl"><a href="../03-node/README.md"><kbd>راهنمای بعدی: نود جی‌اس ↪</kbd></a></p>

@@ -8,15 +8,15 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب تی‌ال‌دی‌آر، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./03-boosters/install setup tldr
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- boosters/tldr
 ```
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>بوسترها</kbd>
 
 این دستور فقط ایستگاه بوسترها رو نصب می‌کنه.
 
@@ -24,7 +24,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- boosters
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 

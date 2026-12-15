@@ -8,17 +8,16 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب زوکساید، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./03-boosters/install setup zoxide
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- boosters/zoxide
 ```
 
-`setup` تنظیمات رو آماده می‌کنه. اگر لودر نو نوار فعاله، یه تب تازه باز کن؛ اگه نه، همون دستور رو با `start` به‌جای `setup` بزن تا تنظیمات به Zsh وصل بشن.
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>بوسترها</kbd>
 
 این دستور فقط ایستگاه بوسترها رو نصب می‌کنه.
 
@@ -26,7 +25,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- boosters
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -47,4 +46,4 @@ z Documents
 
 ---
 
-<p dir="rtl"><a href="../02-eza/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
+<p dir="rtl"><a href="../02-eza/README.md"><kbd>راهنمای بعدی: ایزا ↪</kbd></a></p>

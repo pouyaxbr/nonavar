@@ -103,7 +103,7 @@ for d in "${leaves[@]}"; do
     [[ -f "$f" ]] || continue
     [[ ! -L "$f" ]] || fail "Refusing a symlink template: $f"
     case "${f##*/}" in
-      [0-9][0-9][0-9][0-9]-*.zsh|starship.toml|ghostty.config) ;;
+      [0-9][0-9][0-9][0-9]-*.zsh|starship.toml|ghostty.config|nonavar-khat-editor) ;;
       *) fail "Unexpected config template: $f";;
     esac
     stage_config "$f"
@@ -119,7 +119,11 @@ if [[ "$action" == plan ]]; then
       [[ "${owners[$i]}" == "$m" ]] || continue
       d=${leaves[$i]}
       printf '  %s\n' "${d#"$root"/}"
-      for f in "$d"/Brewfile "$d"/Brewfile.optional "$d"/manual.txt; do
+      case "${d#"$root"/}" in
+        01-base/01-homebrew) printf '    Homebrew prerequisite and official installer: 01-base/01-homebrew/README.md\n' ;;
+        04-tools/01-khat) printf '    Uses an existing Khat or the pinned release during start: 04-tools/01-khat/README.md\n' ;;
+      esac
+      for f in "$d"/Brewfile "$d"/Brewfile.optional; do
         [[ ! -f "$f" ]] || sed 's/^/    /' "$f"
       done
     done
@@ -172,6 +176,9 @@ write_managed() {
     fi
     printf 'Updated %s (backup: %s)\n' "$path" "$backup"
   fi
+  if [[ "${path##*/}" == nonavar-khat-editor && ! -x "$path" ]]; then
+    chmod u+x "$path"
+  fi
 }
 needs_brew=0
 if [[ "$action" == install || "$action" == setup ]]; then
@@ -200,14 +207,22 @@ for m in "${modules[@]}"; do
       for ((i=0;i<${#leaves[@]};i++)); do
         [[ "${owners[$i]}" == "$m" ]] || continue
         d=${leaves[$i]}
+        if [[ "$m" == base ]]; then
+          # Each numbered base step finishes before the next one starts.
+          manifest="$stage/$m-${d##*/}.Brewfile"
+          : > "$manifest"
+        fi
         for f in "$d"/Brewfile "$d"/Brewfile.optional; do
           if [[ -f "$f" ]]; then /bin/cat "$f" >>"$manifest"; printf '\n' >>"$manifest"; fi
         done
+        if [[ "$m" == base && -s "$manifest" ]]; then
+          "$brew_bin" bundle install --no-upgrade --file="$manifest"
+        elif [[ "$m/$pick" == base/homebrew ]]; then
+          "$brew_bin" --version
+        fi
       done
-      if [[ -s "$manifest" ]]; then
+      if [[ "$m" != base && -s "$manifest" ]]; then
         "$brew_bin" bundle install --no-upgrade --file="$manifest"
-      elif [[ "$m/$pick" == base/homebrew ]]; then
-        "$brew_bin" --version
       fi
     fi
     for ((i=0;i<${#leaves[@]};i++)); do

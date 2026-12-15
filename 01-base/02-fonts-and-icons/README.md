@@ -1,6 +1,6 @@
 <p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به پایه ترمینال</kbd></a></p>
 
-# ۰۳ - فونت و آیکن‌ها
+# ۰۲ - فونت و آیکن‌ها
 
 ![کاور راهنمای فونت و آیکن‌ها](../../assets/guide-fonts-and-icons.png)
 
@@ -8,15 +8,16 @@ Maple Mono NF ستون‌ها رو مرتب نگه می‌داره و آیکن�
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب فونت و آیکن‌ها، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./01-base/install setup fonts
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base/fonts-and-icons
 ```
 
-### نصب کل ایستگاه
+
+### 🧰 نصب کل ایستگاه <kbd>پایه ترمینال</kbd>
 
 این دستور فقط ایستگاه پایه ترمینال رو نصب می‌کنه.
 
@@ -24,7 +25,7 @@ Maple Mono NF ستون‌ها رو مرتب نگه می‌داره و آیکن�
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -32,10 +33,6 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
-## 🧪 یه بار امتحانش کن
-
-توی **Font Book** دنبال **Maple Mono NF** بگرد. اگر تم نو نوار روی Ghostty فعاله، پنجره رو دوباره باز کن تا فونت جدید رو ببینی.
-
 ---
 
-<p dir="rtl"><a href="../04-zsh/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
+<p dir="rtl"><a href="../03-zsh/README.md"><kbd>راهنمای بعدی: زدشل ↪</kbd></a></p>

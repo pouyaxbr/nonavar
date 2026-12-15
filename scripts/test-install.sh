@@ -33,6 +33,9 @@ grep -q '01-khat' "$tmp/default-plan"
 ! grep -q '^    cask "docker-desktop"' "$tmp/default-plan"
 "$repo/01-base/install" plan ghostty > "$tmp/ghostty-plan"
 grep -q '^    cask "ghostty"' "$tmp/ghostty-plan"
+"$repo/scripts/install.sh" plan base > "$tmp/base-order"
+diff -u <(grep '^  01-base/' "$tmp/base-order") <(printf '%s\n' \
+  '  01-base/01-homebrew' '  01-base/02-fonts-and-icons' '  01-base/03-zsh' '  01-base/04-starship' '  01-base/05-ghostty')
 ! grep -q 'maple-mono' "$tmp/ghostty-plan"
 "$repo/01-base/install" plan fonts-and-icons > "$tmp/fonts-plan"
 "$repo/01-base/install" plan maple-mono > "$tmp/fonts-old-plan"
@@ -48,7 +51,7 @@ grep -q 'brew "git-delta"' "$NONAVAR_TEST_LOG"
 test ! -e "$XDG_CONFIG_HOME"
 : > "$NONAVAR_TEST_LOG"
 "$repo/scripts/install.sh" setup all > "$tmp/all"
-diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base.Brewfile dev.Brewfile boosters.Brewfile)
+diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base-02-fonts-and-icons.Brewfile base-03-zsh.Brewfile base-04-starship.Brewfile base-05-ghostty.Brewfile dev.Brewfile boosters.Brewfile)
 ! grep -q 'docker-desktop' "$NONAVAR_TEST_LOG"
 grep -q '\[04-tools\]' "$tmp/all"
 test -e "$XDG_CONFIG_HOME/nonavar/load.zsh"
@@ -89,13 +92,13 @@ cp "$XDG_CONFIG_HOME/nonavar/starship.toml" "$tmp/starship.before"
 : > "$NONAVAR_TEST_LOG"
 "$repo/scripts/install.sh" start > "$tmp/start"
 grep -q '^cask "docker-desktop"$' "$NONAVAR_TEST_LOG"
-diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base.Brewfile dev.Brewfile boosters.Brewfile)
+diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base-02-fonts-and-icons.Brewfile base-03-zsh.Brewfile base-04-starship.Brewfile base-05-ghostty.Brewfile dev.Brewfile boosters.Brewfile)
 grep -Fx "config-file = $XDG_CONFIG_HOME/nonavar/ghostty.config" "$ghost"
 grep -Fx 'export KEEP_ME=yes' "$HOME/.zshrc"
 bash -n "$HOME/.zshrc"
 cmp "$tmp/zsh.before" "$HOME"/.zshrc.nonavar-backup.*
 cmp "$tmp/starship.before" "$XDG_CONFIG_HOME/nonavar"/starship.toml.nonavar-backup.*
-cmp "$repo/01-base/05-starship/config/starship.toml" "$XDG_CONFIG_HOME/nonavar/starship.toml"
+cmp "$repo/01-base/04-starship/config/starship.toml" "$XDG_CONFIG_HOME/nonavar/starship.toml"
 cmp "$tmp/ghost.before" "$ghost".nonavar-backup.*
 cp "$ghost" "$tmp/ghost.after"
 cp "$HOME/.zshrc" "$tmp/zsh.after"
@@ -111,3 +114,46 @@ grep -q 'Startup path is a symlink' "$tmp/unsafe"
 test ! -s "$NONAVAR_TEST_LOG"
 printf 'PASS: start keeps originals, backs up, avoids duplicate links, and rejects symlinks.\n'
 printf 'PASS: read-only plan, leaf scope, ordered stations, no overwrite, opt-in Docker, missing Khat reported.\n'
+
+# Check the actual Zsh loader with isolated startup files and mock integrations.
+if command -v zsh >/dev/null 2>&1; then
+  export NONAVAR_TEST_STAGE="$XDG_CONFIG_HOME/nonavar"
+  export NONAVAR_EDITOR_LOG="$tmp/editor.log"
+  export NONAVAR_INIT_LOG="$tmp/duplicate-init.log"
+  mkdir -p "$tmp/without-khat" "$tmp/with-khat" "$HOME/.local/bin"
+  cp "$tmp/bin/brew" "$tmp/without-khat/brew"
+  cp "$tmp/bin/brew" "$tmp/with-khat/brew"
+  for tool in starship zoxide atuin; do
+    cat > "$tmp/with-khat/$tool" <<'MOCK'
+#!/bin/sh
+echo rerun >> "$NONAVAR_INIT_LOG"
+exit 1
+MOCK
+  done
+  cat > "$tmp/with-khat/khat" <<'MOCK'
+#!/bin/sh
+printf '<%s>\n' "$@" >> "$NONAVAR_EDITOR_LOG"
+MOCK
+  chmod +x "$tmp/with-khat/"*
+  PATH="$tmp/without-khat:/usr/bin:/bin" EDITOR=old VISUAL=old /bin/zsh -fic '
+    source "$NONAVAR_TEST_STAGE/load.zsh"
+    [[ "$EDITOR:$VISUAL" == old:old ]]
+  '
+  PATH="$tmp/with-khat:$HOME/.local/bin:/usr/bin:/bin" EDITOR=old VISUAL=old /bin/zsh -fic '
+    prompt_starship_precmd() { :; }
+    __zoxide_hook() { :; }
+    _atuin_search() { :; }
+    alias ls="custom-ls"
+    alias ll="custom-ll"
+    alias cat="custom-cat"
+    source "$NONAVAR_TEST_STAGE/load.zsh"
+    source "$NONAVAR_TEST_STAGE/load.zsh"
+    [[ "$EDITOR" == nonavar-khat-editor && "$VISUAL" == "$EDITOR" ]] || exit 1
+    [[ "${aliases[ls]}:${aliases[ll]}:${aliases[cat]}" == custom-ls:custom-ll:custom-cat ]] || exit 1
+    [[ ${#${(M)path:#"$HOME/.local/bin"}} == 1 ]] || exit 1
+    "$EDITOR" -- "نمونه فایل.md" "-draft.md"
+  '
+  test ! -e "$NONAVAR_INIT_LOG"
+  diff -u "$NONAVAR_EDITOR_LOG" <(printf '%s\n' '<negar>' '<./نمونه فایل.md>' '<negar>' '<./-draft.md>')
+  printf 'PASS: editor selects Khat only when available; existing shell setup not repeated.\n'
+fi

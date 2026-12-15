@@ -1,1 +1,0 @@
-Khat is checked from PATH or installed from the pinned release listed in release.tsv during start.

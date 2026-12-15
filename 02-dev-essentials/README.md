@@ -16,9 +16,9 @@
 | [۰۶ - IPython](06-ipython/README.md) | چند خط پایتون رو سریع و تعاملی امتحان کن |
 | [۰۷ - Docker Desktop](07-docker/README.md) | سرویس‌های محلی و کانتینرها رو در صورت نیاز اجرا کن |
 
-## 🧰 نصب الزامات توسعه
+## 🧰 نصب کل ایستگاه <kbd>الزامات توسعه</kbd>
 
-این دستور Git، GitHub CLI، Node و npm، pnpm، Python و IPython و Docker Desktop رو آماده می‌کنه.
+این دستور Git، GitHub CLI، Node و npm، pnpm، Python و IPython و Docker Desktop رو آماده می‌کنه. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
@@ -26,7 +26,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 
 📌 فقط یکی رو می‌خوای؟ از جدول بالا روی اسمش بزن تا دستور نصب تکی‌ش رو ببینی.
 
-## ⚡ نصب آسان پیشنهادی
+## ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره. این باکس رو کپی کن و توی ترمینال بزن.
 

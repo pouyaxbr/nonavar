@@ -1,1 +1,0 @@
-Homebrew is a prerequisite. Use the official installer at https://brew.sh/; NoNavar only checks it.

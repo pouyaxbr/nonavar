@@ -8,17 +8,17 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب خط، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./04-tools/install start khat
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
 ```
 
-اگر خط نصب شده باشه، نصب‌کننده بهش دست نمی‌زنه. برای نصب تازه، باید بسته منتشر و نسخه و چک‌سامش در `release.tsv` ثبت شده باشه.
+اگه خط نصب باشه، دست‌نخورده می‌مونه. نصب روی مک تازه بعد از انتشار بسته و ثبتش توی `release.tsv` در دسترسه.
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>ابزارها</kbd>
 
 این دستور فقط ایستگاه ابزارها رو راه می‌اندازه.
 
@@ -26,13 +26,15 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- tools
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
 ```
+
+وقتی «خط» در دسترس باشه، نو نوار خط نگار رو به‌عنوان ادیتور پیش‌فرض Zsh تنظیم می‌کنه. مثلاً Git برای نوشتن پیام کامیت می‌تونه همون‌جا خط نگار رو باز کنه. `khat FILE` همچنان فایل رو برای خوندن توی خط نما باز می‌کنه. اگه خط نصب نباشه، ادیتور قبلیت عوض نمی‌شه.
 
 ## 🧪 یه بار امتحانش کن
 

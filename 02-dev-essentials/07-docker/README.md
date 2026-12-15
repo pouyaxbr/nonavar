@@ -8,17 +8,17 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب داکر، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./02-dev-essentials/install install docker
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev/docker
 ```
 
-بعد نصب، Docker Desktop رو خودت باز کن و مرحله‌های اولیه برنامه رو انجام بده. نو نوار کانتینری راه نمی‌اندازه.
+بعد نصب، Docker Desktop رو باز کن و مرحله‌های اول برنامه رو انجام بده.
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>الزامات توسعه</kbd>
 
 این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
 
@@ -26,7 +26,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 

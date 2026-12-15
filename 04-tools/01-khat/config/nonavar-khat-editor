@@ -1,0 +1,9 @@
+#!/bin/sh
+# Editor entry point for tools that expect one executable in EDITOR.
+set -eu
+[ "${1-}" != -- ] || shift
+[ "$#" -gt 0 ] || exec khat negar
+for file do
+  case "$file" in /*) ;; *) file="./$file";; esac
+  khat negar "$file" || exit "$?"
+done

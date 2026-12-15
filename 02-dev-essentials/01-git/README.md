@@ -8,17 +8,15 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب گیت، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./02-dev-essentials/install install git
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev/git
 ```
 
-نصب تکی تنظیمات Git یا ریموت پروژه‌هات رو عوض نمی‌کنه.
-
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>الزامات توسعه</kbd>
 
 این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
 
@@ -26,7 +24,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -44,4 +42,4 @@ git status --short
 
 ---
 
-<p dir="rtl"><a href="../02-github-cli/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
+<p dir="rtl"><a href="../02-github-cli/README.md"><kbd>راهنمای بعدی: گیت‌هاب سی‌ال‌آی ↪</kbd></a></p>

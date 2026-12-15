@@ -1,24 +1,22 @@
 <p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به پایه ترمینال</kbd></a></p>
 
-# ۰۵ - Starship
+# ۰۴ - Starship
 
 ![کاور راهنمای Starship](../../assets/guide-starship.png)
 
-[قالب Starship نو نوار](config/starship.toml) مسیر رو همون اول نشون می‌ده. توی پروژه Git، شاخه و وضعیت تغییرها هم کنارش پیدا می‌شن.
+یه نگاه به خط فرمان کافیه تا بفهمی کجایی و تو چه شاخه‌ای کار می‌کنی: آبی مسیر پوشه‌ست، صورتی شاخه Git و زرد وضعیت فایل‌ها. مثلاً توی تصویر، `✘!?` یعنی فایل حذف‌شده، تغییرکرده و ثبت‌نشده داریم.
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
+برای نصب استارشیپ، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-./01-base/install start starship
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base/starship
 ```
 
-بعد نصب یه تب تازه باز کن. اگر Starship رو از قبل جدا فعال کردی، هم‌زمان از دو راه اجراش نکن.
-
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>پایه ترمینال</kbd>
 
 این دستور فقط ایستگاه پایه ترمینال رو نصب می‌کنه.
 
@@ -26,7 +24,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -34,14 +32,6 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
-## 🧪 یه بار امتحانش کن
-
-```bash
-starship prompt
-```
-
-این رو توی یه پروژه Git بزن؛ مسیر و شاخه رو توی خروجی ببین.
-
 ---
 
-<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به پایه ترمینال</kbd></a></p>
+<p dir="rtl"><a href="../05-ghostty/README.md"><kbd>راهنمای بعدی: گوستی ↪</kbd></a></p>

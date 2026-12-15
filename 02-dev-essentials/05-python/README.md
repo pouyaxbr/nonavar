@@ -8,23 +8,16 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-از پوشه اصلی نو نوار بزن:
-
-```bash
-./02-dev-essentials/install setup python
-```
-
-`setup` تنظیمات نسخه نو نوار رو آماده می‌کنه. اگه لودر نو نوار فعاله، یه تب تازه باز کن. اگه هنوز فعال نیست، برای همین تب می‌تونی این رو بزنی:
+برای نصب پایتون، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-source "${XDG_CONFIG_HOME:-$HOME/.config}/nonavar/load.zsh"
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev/python
 ```
 
-نسخه‌ای که خود پروژه مشخص کرده همچنان اولویت داره.
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>الزامات توسعه</kbd>
 
 این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
 
@@ -32,7 +25,7 @@ source "${XDG_CONFIG_HOME:-$HOME/.config}/nonavar/load.zsh"
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -50,4 +43,4 @@ python3 -c 'print(2 + 2)'
 
 ---
 
-<p dir="rtl"><a href="../06-ipython/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
+<p dir="rtl"><a href="../06-ipython/README.md"><kbd>راهنمای بعدی: آی‌پایتون ↪</kbd></a></p>

@@ -8,17 +8,17 @@
 
 ## 📦 نحوه نصب
 
-### نصب همین ابزار
+### 🧩 نصب تکی
 
-دستور رسمی Homebrew رو توی ترمینال بزن:
+برای نصب هوم‌برو، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-این [دستور رسمی Homebrew](https://brew.sh/)ـه. اگه بعد نصب بخش **Next steps** ظاهر شد، دستورهای همون بخش رو اجرا کن تا ترمینال `brew` رو بشناسه.
+اگه بعد نصب بخش **Next steps** ظاهر شد، دستورهای همون بخش رو بزن تا ترمینال `brew` رو بشناسه.
 
-### نصب کل ایستگاه
+### 🧰 نصب کل ایستگاه <kbd>پایه ترمینال</kbd>
 
 این دستور فقط ایستگاه پایه ترمینال رو نصب می‌کنه.
 
@@ -26,7 +26,7 @@
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
 ```
 
-### ⚡ نصب آسان پیشنهادی
+### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
 
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
@@ -44,4 +44,4 @@ brew --version
 
 ---
 
-<p dir="rtl"><a href="../02-ghostty/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
+<p dir="rtl"><a href="../02-fonts-and-icons/README.md"><kbd>راهنمای بعدی: فونت و آیکن‌ها ↪</kbd></a></p>
