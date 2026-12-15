@@ -56,7 +56,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 <p dir="ltr" align="right"><kbd>Watch</kbd> → <kbd>Custom</kbd> → <kbd>Releases</kbd></p>
 </blockquote>
 
-<p dir="ltr" align="right">
+<p dir="ltr" align="center">
   <a href="https://github.com/pouyaxbr/nonavar/stargazers"><img src="https://img.shields.io/badge/GitHub-Star-6B4EAE?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="GitHub Star"></a>
   &nbsp;
   <a href="https://github.com/pouyaxbr/nonavar/watchers"><img src="https://img.shields.io/badge/GitHub-Watch-147669?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="GitHub Watch"></a>
