@@ -52,7 +52,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 <p dir="rtl" align="right">نصب کامل به‌ترتیب از چهار ایستگاه می‌گذره. پیش نیاز‌های لازمه رو خودش بررسی و در صورت لزوم نصب می‌کنه. برای نصب تکی یا نصب یک ایستگاه، از جدول بالا برو سراغ همون راهنما.</p>
 
 <blockquote dir="rtl">
-<p dir="rtl" align="right">بعد از انتشار اولین نسخه، برای خبر گرفتن از نسخه‌های تازه، از بالای ریپو این مسیر رو برو:</p>
+<p dir="rtl" align="right">برای خبر گرفتن از نسخه‌های تازه، از بالای ریپو این مسیر رو برو:</p>
 <p dir="ltr" align="right"><kbd>Watch</kbd> → <kbd>Custom</kbd> → <kbd>Releases</kbd></p>
 </blockquote>
 
