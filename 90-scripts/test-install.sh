@@ -27,7 +27,7 @@ echo 'KHAT 1.0.0'
 MOCK
 chmod +x "$tmp/bin/"*
 cd "$tmp"
-"$repo/install.sh" > "$tmp/default-plan"
+"$repo/90-scripts/install.sh" > "$tmp/default-plan"
 diff -u <(grep '^\[' "$tmp/default-plan") <(printf '%s\n' '[01-base]' '[02-dev-essentials]' '[03-boosters]' '[04-tools]')
 grep -q '01-khat' "$tmp/default-plan"
 ! grep -q '^    cask "docker-desktop"' "$tmp/default-plan"
@@ -45,7 +45,7 @@ grep -q 'brew "git-delta"' "$NONAVAR_TEST_LOG"
 ! grep -q 'brew "atuin"' "$NONAVAR_TEST_LOG"
 test ! -e "$XDG_CONFIG_HOME"
 : > "$NONAVAR_TEST_LOG"
-"$repo/install.sh" setup all > "$tmp/all"
+"$repo/90-scripts/install.sh" setup all > "$tmp/all"
 diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base.Brewfile dev.Brewfile boosters.Brewfile)
 ! grep -q 'docker-desktop' "$NONAVAR_TEST_LOG"
 grep -q '\[04-tools\]' "$tmp/all"
@@ -54,11 +54,11 @@ test -e "$XDG_CONFIG_HOME/nonavar/ghostty.config"
 test -e "$XDG_CONFIG_HOME/nonavar/9900-zsh-highlighting.zsh"
 test -e "$XDG_CONFIG_HOME/nonavar/0301-zoxide.zsh"
 test ! -e "$HOME/.zshrc"
-"$repo/install.sh" apply all >/dev/null
+"$repo/90-scripts/install.sh" apply all >/dev/null
 
 printf '# preserved local edit\n' >> "$XDG_CONFIG_HOME/nonavar/starship.toml"
 : > "$NONAVAR_TEST_LOG"
-if "$repo/install.sh" setup base >"$tmp/conflict" 2>&1; then
+if "$repo/90-scripts/install.sh" setup base >"$tmp/conflict" 2>&1; then
   printf 'Conflicting user config was not caught.\n' >&2
   exit 1
 fi
@@ -85,7 +85,7 @@ printf 'export KEEP_ME=yes\n' > "$tmp/zsh.before"
 # Restore the synthetic staged template after testing the conflict above.
 cp "$XDG_CONFIG_HOME/nonavar/starship.toml" "$tmp/starship.before"
 : > "$NONAVAR_TEST_LOG"
-"$repo/install.sh" start > "$tmp/start"
+"$repo/90-scripts/install.sh" start > "$tmp/start"
 grep -q '^cask "docker-desktop"$' "$NONAVAR_TEST_LOG"
 diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base.Brewfile dev.Brewfile boosters.Brewfile)
 grep -Fx "config-file = $XDG_CONFIG_HOME/nonavar/ghostty.config" "$ghost"
@@ -97,7 +97,7 @@ cmp "$repo/01-base/05-starship/config/starship.toml" "$XDG_CONFIG_HOME/nonavar/s
 cmp "$tmp/ghost.before" "$ghost".nonavar-backup.*
 cp "$ghost" "$tmp/ghost.after"
 cp "$HOME/.zshrc" "$tmp/zsh.after"
-"$repo/install.sh" start >/dev/null
+"$repo/90-scripts/install.sh" start >/dev/null
 cmp "$tmp/zsh.after" "$HOME/.zshrc"
 cmp "$tmp/ghost.after" "$ghost"
 test "$(find "$HOME" -name '*.nonavar-backup.*' | wc -l | tr -d ' ')" = 2
