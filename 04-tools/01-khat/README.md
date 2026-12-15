@@ -6,7 +6,7 @@
 
 فایل‌هات رو بگرد، مارک‌داون فارسی رو با عکس و جدول بخون، و همون‌جا ویرایشش کن؛ لازم نیست از ترمینال بیرون بری.
 
-نسخهٔ فعلی کد: **۱.۰.۱** برای مک Apple Silicon. [کد و دستور ساخت](source/README.md) اینجاست. بستهٔ نصب روی مک تازه هنوز منتشر نشده.
+نسخهٔ **۱.۰.۱** برای مک Apple Silicon. [بستهٔ نصب](https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/khat-v1.0.1-macos-arm64.tar.gz) · [کد و دستور ساخت](source/README.md)
 
 ## 📦 نحوه نصب
 
@@ -15,17 +15,17 @@
 برای نصب خط، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
 ```
 
-اگه خط نصب باشه، دست‌نخورده می‌مونه. نصب روی مک تازه بعد از انتشار بسته و ثبتش توی `release.tsv` در دسترسه.
+اگه خط از قبل نصب باشه، دست‌نخورده می‌مونه.
 
 ### 🧰 نصب کل ایستگاه <kbd>ابزارها</kbd>
 
 این دستور فقط ایستگاه ابزارها رو راه می‌اندازه.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- tools
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- tools
 ```
 
 ### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
@@ -33,7 +33,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 وقتی «خط» در دسترس باشه، نو نوار خط نگار رو به‌عنوان ادیتور پیش‌فرض Zsh تنظیم می‌کنه. مثلاً Git برای نوشتن پیام کامیت می‌تونه همون‌جا خط نگار رو باز کنه. `khat FILE` همچنان فایل رو برای خوندن توی خط نما باز می‌کنه. اگه خط نصب نباشه، ادیتور قبلیت عوض نمی‌شه.

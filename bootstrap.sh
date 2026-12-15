@@ -14,7 +14,7 @@ case "$scope" in
 esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-/usr/bin/curl -fSL --retry 2 -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/archive/refs/heads/main.tar.gz
+/usr/bin/curl -fSL --retry 2 -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/archive/refs/tags/v1.0.0.tar.gz
 mkdir "$work/source"
 /usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
 [[ -r "$work/source/scripts/install.sh" ]] || fail "The download did not contain the installer."
