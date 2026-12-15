@@ -1,0 +1,650 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -117,8 +117,6 @@
+ checksum = "6651c9ed80effdc7db0ff72512157f901af5e3549e341e24b1dd4887d836d838"
+ dependencies = [
+  "find-msvc-tools",
+- "jobserver",
+- "libc",
+  "shlex",
+ ]
+ 
+@@ -347,18 +345,6 @@
+ ]
+ 
+ [[package]]
+-name = "ferroni"
+-version = "1.10.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d351d39b1650cd5011c280c111227a698ab8332b41ee4ab9969c9113c5178c6c"
+-dependencies = [
+- "aho-corasick",
+- "bitflags",
+- "memchr",
+- "smallvec",
+-]
+-
+-[[package]]
+ name = "find-msvc-tools"
+ version = "0.1.14"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -525,12 +511,6 @@
+ ]
+ 
+ [[package]]
+-name = "glob"
+-version = "0.3.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
+-
+-[[package]]
+ name = "globset"
+ version = "0.4.20"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -677,19 +657,6 @@
+ checksum = "c033f80b2c113cdf91ab7a33faa9cbc014726dcad99880c8609af2a370edf37d"
+ dependencies = [
+  "libc",
+-]
+-
+-[[package]]
+-name = "irosashi"
+-version = "0.3.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ada7a32c62750bfd71044027a5650d2ecb973ecc717c47df7bf6b0abe5cac25b"
+-dependencies = [
+- "bitflags",
+- "ferroni",
+- "serde",
+- "serde_json",
+- "thiserror",
+ ]
+ 
+ [[package]]
+@@ -748,16 +715,6 @@
+ ]
+ 
+ [[package]]
+-name = "jobserver"
+-version = "0.1.35"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+-dependencies = [
+- "getrandom 0.4.3",
+- "libc",
+-]
+-
+-[[package]]
+ name = "json5"
+ version = "1.3.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -816,18 +773,8 @@
+ version = "0.1.49"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
+-dependencies = [
+- "cc",
+-]
+-
+-[[package]]
+-name = "libwebp-sys"
+-version = "0.9.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "54cd30df7c7165ce74a456e4ca9732c603e8dc5e60784558c1c6dc047f876733"
+ dependencies = [
+  "cc",
+- "glob",
+ ]
+ 
+ [[package]]
+@@ -853,20 +800,18 @@
+ version = "1.15.1"
+ dependencies = [
+  "core-foundation",
++ "core-foundation-sys",
+  "core-graphics",
+  "core-text",
+  "cosmic-text",
+  "ignore",
+  "image",
+- "irosashi",
+  "libc",
+  "mermaid-rs-renderer",
+  "mimalloc",
+  "miniz_oxide 0.9.1",
+  "notify",
+  "nucleo-matcher",
+- "objc2",
+- "objc2-foundation",
+  "png",
+  "pulldown-cmark",
+  "regex",
+@@ -896,7 +841,6 @@
+  "unicode-segmentation",
+  "unicode-width",
+  "ureq",
+- "webp",
+ ]
+ 
+ [[package]]
+@@ -1046,31 +990,6 @@
+ ]
+ 
+ [[package]]
+-name = "objc2"
+-version = "0.6.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+-dependencies = [
+- "objc2-encode",
+-]
+-
+-[[package]]
+-name = "objc2-encode"
+-version = "4.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
+-
+-[[package]]
+-name = "objc2-foundation"
+-version = "0.3.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
+-dependencies = [
+- "bitflags",
+- "objc2",
+-]
+-
+-[[package]]
+ name = "once_cell"
+ version = "1.21.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2145,15 +2064,6 @@
+ version = "0.11.1+wasi-snapshot-preview1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
+-
+-[[package]]
+-name = "webp"
+-version = "0.3.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
+-dependencies = [
+- "libwebp-sys",
+-]
+ 
+ [[package]]
+ name = "webpki-root-certs"
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -12,10 +12,8 @@
+ 
+ [dependencies]
+ miniz_oxide = "0.9"
+-irosashi = { version = "=0.3.0", default-features = false }
+ notify = "8"
+ png = "0.18.1"
+-webp = { version = "0.3", default-features = false }
+ serde_json = "1"
+ similar = "3.2.0"
+ tree-sitter = "0.27"
+@@ -48,11 +46,10 @@
+ serde_ignored = "0.1"
+ 
+ [target.'cfg(target_os = "macos")'.dependencies]
+-objc2 = "0.6"
+-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
+ core-graphics = "0.25"
+ core-text = "22"
+ core-foundation = "0.10"
++core-foundation-sys = "0.8"
+ ureq = { version = "=3.5.0", default-features = false, features = ["native-tls-no-default"] }
+ 
+ [target.'cfg(not(target_os = "macos"))'.dependencies]
+@@ -65,9 +62,6 @@
+ [target.'cfg(target_env = "musl")'.dependencies]
+ mimalloc = { version = "0.1", default-features = false }
+ 
+-[build-dependencies]
+-miniz_oxide = "0.9"
+-
+ [dev-dependencies]
+ regex = "1.13.1"
+ 
+--- a/build.rs
++++ b/build.rs
+@@ -1,29 +1 @@
+-use std::fmt::Write as _;
+-use std::path::PathBuf;
+-
+-/// Deflates each TextMate grammar into `OUT_DIR` (2.9 MB to 0.54 MB) and lists them, sorted by scope,
+-/// in `textmate.rs`.
+-fn grammars() {
+-    println!("cargo:rerun-if-changed=assets/textmate/grammars");
+-    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR")).join("textmate");
+-    std::fs::create_dir_all(&out).expect("OUT_DIR/textmate");
+-    let mut all: Vec<(String, PathBuf)> = std::fs::read_dir("assets/textmate/grammars")
+-        .expect("assets/textmate/grammars")
+-        .flatten()
+-        .map(|e| (e.path().file_stem().and_then(|s| s.to_str()).expect("grammar name").to_string(), e.path()))
+-        .collect();
+-    // By scope, not file name: `source.c` sorts before `source.c++`, but `source.c++.json` before `source.c.json`.
+-    all.sort();
+-    let mut table = String::from("static GRAMMARS: &[(&str, &[u8])] = &[\n");
+-    for (scope, f) in &all {
+-        let z = out.join(format!("{scope}.z"));
+-        std::fs::write(&z, miniz_oxide::deflate::compress_to_vec_zlib(&std::fs::read(f).expect("grammar"), 9)).expect("write grammar");
+-        let _ = writeln!(table, "    ({scope:?}, include_bytes!({:?})),", z.display().to_string());
+-    }
+-    table.push_str("];\n");
+-    std::fs::write(out.join("textmate.rs"), table).expect("textmate.rs");
+-}
+-
+-fn main() {
+-    grammars();
+-}
++fn main() {}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,6 +1,9 @@
+ #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+ compile_error!("mddog runs on macOS and Linux");
+ 
++#[cfg(target_os = "macos")]
++mod macos;
++
+ #[doc(hidden)]
+ pub mod appearance;
+ #[doc(hidden)]
+--- a/src/appearance.rs
++++ b/src/appearance.rs
+@@ -115,9 +115,7 @@
+ 
+ #[cfg(target_os = "macos")]
+ pub fn system_dark() -> bool {
+-    use objc2_foundation::{NSString, NSUserDefaults};
+-    let style = NSUserDefaults::standardUserDefaults().stringForKey(&NSString::from_str("AppleInterfaceStyle"));
+-    style.is_some_and(|s| s.to_string().eq_ignore_ascii_case("dark"))
++    crate::macos::system_dark()
+ }
+ 
+ #[cfg(test)]
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -713,10 +713,7 @@
+ 
+ #[cfg(target_os = "macos")]
+ fn system_smoothing() -> bool {
+-    use objc2_foundation::{NSString, NSUserDefaults};
+-    let d = NSUserDefaults::standardUserDefaults();
+-    let key = NSString::from_str("AppleFontSmoothing");
+-    d.objectForKey(&key).is_none() || d.integerForKey(&key) != 0
++    crate::macos::system_smoothing()
+ }
+ 
+ #[cfg(test)]
+--- a/src/render/text/coretext.rs
++++ b/src/render/text/coretext.rs
+@@ -196,10 +196,6 @@
+     if mono { new_from_name("Menlo-Regular", size).unwrap_or_else(|_| new_ui_font_for_language(2, size, None)) } else { new_ui_font_for_language(2, size, None) }
+ }
+ 
+-// `NSFont` lives in AppKit, which nothing else links.
+-#[link(name = "AppKit", kind = "framework")]
+-unsafe extern "C" {}
+-
+ /// SF Mono, which only AppKit names. Kept per size for the process's life.
+ fn system_mono(size: f64) -> Option<CTFont> {
+     static KEPT: std::sync::Mutex<Vec<(u64, CTFont)>> = std::sync::Mutex::new(Vec::new());
+@@ -208,14 +204,7 @@
+     if let Some((_, f)) = kept.iter().find(|(s, _)| *s == bits) {
+         return Some(f.clone());
+     }
+-    let f = objc2::rc::autoreleasepool(|_| {
+-        let cls = objc2::runtime::AnyClass::get(c"NSFont")?;
+-        // SAFETY: `monospacedSystemFontOfSize:weight:` takes two CGFloats and returns an autoreleased NSFont, which is toll-free bridged to CTFontRef. The get rule retains it before the pool drains.
+-        unsafe {
+-            let f: *const objc2::runtime::AnyObject = objc2::msg_send![cls, monospacedSystemFontOfSize: size, weight: 0.0f64];
+-            (!f.is_null()).then(|| CTFont::wrap_under_get_rule(f as core_text::font::CTFontRef))
+-        }
+-    })?;
++    let f = crate::macos::system_mono(size)?;
+     kept.push((bits, f.clone()));
+     Some(f)
+ }
+--- a/src/headless.rs
++++ b/src/headless.rs
+@@ -333,17 +333,13 @@
+     std::fs::write(path, png).map_err(|e| format!("can't write {}: {e}", path.display()))
+ }
+ 
+-/// WebP at libwebp's method 2: lossy at `quality` when given, else lossless. Lossless takes about a sixth of
+-/// `write_png`'s bytes for a page of text, so a tile fits in the 128 KiB `Svg` source the Claude Code desktop
+-/// app draws; lossy is for pictures, and for the small copies it draws where sharp tiles don't fit.
+-fn webp(t: &Tile, quality: Option<f32>) -> Result<Vec<u8>, String> {
+-    let mut cfg = webp::WebPConfig::new().map_err(|()| "can't set up the WebP encoder".to_string())?;
+-    cfg.lossless = i32::from(quality.is_none());
+-    // Lossless reads it as effort.
+-    cfg.quality = quality.unwrap_or(75.0);
+-    cfg.method = 2;
+-    let mem = webp::Encoder::from_rgba(&t.rgba[..], t.width as u32, t.height as u32).encode_advanced(&cfg).map_err(|e| format!("can't encode WebP: {e:?}"))?;
+-    Ok(mem.to_vec())
++/// WebP via the image crate's already-linked pure-Rust lossless codec.
++fn webp(t: &Tile, _quality: Option<f32>) -> Result<Vec<u8>, String> {
++    let mut out = Vec::new();
++    image::codecs::webp::WebPEncoder::new_lossless(&mut out)
++        .encode(&t.rgba, t.width as u32, t.height as u32, image::ExtendedColorType::Rgba8)
++        .map_err(|e| format!("can't encode WebP: {e}"))?;
++    Ok(out)
+ }
+ 
+ #[cfg(test)]
+--- a/src/render/highlight/textmate.rs
++++ b/src/render/highlight/textmate.rs
+@@ -1,211 +1,2 @@
+-use std::cell::{OnceCell, RefCell};
+-use std::collections::{BTreeMap, HashMap};
+-use std::sync::Arc;
+-
+-use irosashi::{CodeToTokensOptions, Highlighter, HighlighterBuilder};
+-
+-// `GRAMMARS`: each grammar's JSON, deflated by build.rs, sorted by scope.
+-include!(concat!(env!("OUT_DIR"), "/textmate/textmate.rs"));
+-const ALIASES: &[u8] = include_bytes!("../../../assets/textmate/aliases.json");
+-const SCOPES: &[u8] = include_bytes!("../../../assets/textmate/scopes.json");
+-const THEME: &[u8] = br##"{"name":"none","type":"dark","colors":{"editor.foreground":"#000000","editor.background":"#000000"},"tokenColors":[]}"##;
+-
+-/// A page pays only for its own languages: a fence's grammar and the grammars it can include are inflated on
+-/// first use, and the highlighter is built again over them. Building reads only each grammar's header; a
+-/// grammar is parsed when tokenizing first reaches it.
+-struct TextMate {
+-    highlighter: RefCell<Highlighter>,
+-    json: RefCell<BTreeMap<String, Arc<[u8]>>>,
+-    aliases: HashMap<String, String>,
+-    classes: HashMap<String, String>,
+-}
+-
+-thread_local! {
+-    static TM: OnceCell<Option<TextMate>> = const { OnceCell::new() };
+-}
+-
+-fn load() -> Option<TextMate> {
+-    let by_scope: BTreeMap<String, Vec<String>> = serde_json::from_slice(ALIASES).ok()?;
+-    let mut aliases = HashMap::new();
+-    for (scope, names) in by_scope {
+-        for n in names {
+-            // A name two grammars claim goes to the first scope in order.
+-            aliases.entry(n).or_insert_with(|| scope.clone());
+-        }
+-    }
+-    let highlighter = build(&BTreeMap::new())?;
+-    Some(TextMate { highlighter: RefCell::new(highlighter), json: RefCell::default(), aliases, classes: serde_json::from_slice(SCOPES).ok()? })
+-}
+-
+-fn build(json: &BTreeMap<String, Arc<[u8]>>) -> Option<Highlighter> {
+-    let mut builder = HighlighterBuilder::without_bundled_assets().theme("none", THEME).ok()?;
+-    for (scope, bytes) in json {
+-        builder = builder.grammar(scope, bytes.clone()).ok()?;
+-    }
+-    builder.build().ok()
+-}
+-
+-fn deflated(scope: &str) -> Option<&'static [u8]> {
+-    GRAMMARS.binary_search_by_key(&scope, |g| g.0).ok().map(|i| GRAMMARS[i].1)
+-}
+-
+-/// The other grammars `json` includes, as `"include":"source.js#expression"` names them.
+-fn includes(json: &[u8]) -> Vec<String> {
+-    const KEY: &str = "\"include\":\"";
+-    let text = std::str::from_utf8(json).unwrap_or("");
+-    text.match_indices(KEY)
+-        .filter_map(|(i, _)| {
+-            let rest = &text[i + KEY.len()..];
+-            let name = &rest[..rest.find(['"', '#'])?];
+-            (!name.is_empty() && !name.starts_with('$')).then(|| name.to_string())
+-        })
+-        .collect()
+-}
+-
+-impl TextMate {
+-    fn scope(&self, lang: &str) -> Option<String> {
+-        let scope = if deflated(lang).is_some() { lang } else { self.aliases.get(lang)? };
+-        let mut json = self.json.borrow_mut();
+-        if json.contains_key(scope) {
+-            return Some(scope.to_string());
+-        }
+-        let mut todo = vec![scope.to_string()];
+-        while let Some(s) = todo.pop() {
+-            if json.contains_key(&s) {
+-                continue;
+-            }
+-            let Some(bytes) = deflated(&s).and_then(|z| miniz_oxide::inflate::decompress_to_vec_zlib(z).ok()) else { continue };
+-            todo.extend(includes(&bytes));
+-            json.insert(s, bytes.into());
+-        }
+-        *self.highlighter.borrow_mut() = build(&json)?;
+-        Some(scope.to_string())
+-    }
+-}
+-
+-fn class_for<'a>(classes: &'a HashMap<String, String>, scope: &str) -> Option<&'a str> {
+-    let mut s = scope;
+-    loop {
+-        if let Some(c) = classes.get(s) {
+-            return Some(c);
+-        }
+-        s = &s[..s.rfind('.')?];
+-    }
+-}
+-
+-/// Tokenizes `code` with the TextMate grammar for `lang` and calls `f(line, start, end, path)` for each token,
+-/// where `path` lists the `(scope, class)` of each enclosing scope that has a GitHub class, outermost first.
+-/// Offsets are bytes within the line, and lines split at `\n`, `\r\n` or `\r`. Returns the grammar's scope,
+-/// or None when no grammar fits or it reports problems; then `f` was never called.
+-pub fn tokens(lang: &str, code: &str, mut f: impl FnMut(usize, usize, usize, &[(&str, &str)])) -> Option<String> {
+-    TM.with(|cell| {
+-        let tm = cell.get_or_init(load).as_ref()?;
+-        let scope = tm.scope(lang)?;
+-        let text = code.replace("\r\n", "\n").replace('\r', "\n");
+-        let mut opts = CodeToTokensOptions::new(&scope, "none");
+-        opts.include_scopes = true;
+-        opts.max_line_length = Some(0);
+-        let result = tm.highlighter.borrow().code_to_tokens(&text, &opts).ok()?;
+-        if !result.diagnostics.is_empty() {
+-            return None;
+-        }
+-        let mut all = vec![];
+-        for (i, line) in result.lines.iter().enumerate() {
+-            for token in &line.tokens {
+-                let path: Vec<(&str, &str)> = result.scopes_of(token)?.iter().skip(1).filter_map(|s| class_for(&tm.classes, s).map(|c| (&**s, c))).collect();
+-                all.push((i, token.start, token.end, path));
+-            }
+-        }
+-        for (i, s, e, path) in &all {
+-            f(*i, *s, *e, path);
+-        }
+-        Some(scope)
+-    })
+-}
+-
+-#[cfg(test)]
+-mod tests {
+-    use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
+-
+-    fn escape(s: &str) -> String {
+-        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+-    }
+-
+-    /// A token's start, end, and `(scope, class)` path.
+-    type Token = (usize, usize, Vec<(String, String)>);
+-
+-    /// The tokens as GitHub's `pl-*` spans, the golden's format.
+-    fn html(lang: &str, code: &str) -> Option<(String, String)> {
+-        let mut lines: Vec<Vec<Token>> = vec![];
+-        let scope = super::tokens(lang, code, |i, s, e, path| {
+-            lines.resize_with(lines.len().max(i + 1), Vec::new);
+-            lines[i].push((s, e, path.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()));
+-        })?;
+-        let text = code.replace("\r\n", "\n").replace('\r', "\n");
+-        let mut out = String::new();
+-        for (i, line) in text.split('\n').enumerate() {
+-            if i > 0 {
+-                out.push('\n');
+-            }
+-            let mut open: Vec<&(String, String)> = vec![];
+-            for (s, e, path) in lines.get(i).map_or(&[][..], |l| &l[..]) {
+-                let keep = open.iter().zip(path).take_while(|(a, b)| a.0 == b.0).count();
+-                for _ in keep..open.len() {
+-                    out.push_str("</span>");
+-                }
+-                open.truncate(keep);
+-                for p in &path[keep..] {
+-                    out.push_str(&format!("<span class=\"{}\">", p.1));
+-                    open.push(p);
+-                }
+-                out.push_str(&escape(line.get(*s..*e).unwrap_or("")));
+-            }
+-            for _ in &open {
+-                out.push_str("</span>");
+-            }
+-        }
+-        Some((scope, out))
+-    }
+-
+-    #[test]
+-    fn grammars_are_sorted_for_binary_search() {
+-        assert!(super::GRAMMARS.windows(2).all(|w| w[0].0 < w[1].0));
+-    }
+-
+-    #[test]
+-    fn matches_golden() {
+-        let mut out = String::new();
+-        for f in ["reference/probes/langs.md", "fixtures/gfm.md"] {
+-            let md = std::fs::read_to_string(f).unwrap();
+-            let mut block: Option<(String, String)> = None;
+-            for ev in Parser::new(&md) {
+-                match ev {
+-                    Event::Start(Tag::CodeBlock(kind)) => {
+-                        let info = if let CodeBlockKind::Fenced(i) = kind { i.to_string() } else { String::new() };
+-                        block = Some((info.split_whitespace().next().unwrap_or("").to_ascii_lowercase(), String::new()));
+-                    }
+-                    Event::Text(t) => {
+-                        if let Some(b) = block.as_mut() {
+-                            b.1.push_str(&t);
+-                        }
+-                    }
+-                    Event::End(TagEnd::CodeBlock) => {
+-                        let Some((lang, literal)) = block.take() else { continue };
+-                        // A fresh thread starts with no grammars, so each block proves its language loads what it includes.
+-                        let code = literal.strip_suffix('\n').unwrap_or(&literal).to_string();
+-                        let lang2 = lang.clone();
+-                        if let Some((scope, html)) = std::thread::spawn(move || html(&lang2, &code)).join().unwrap() {
+-                            out.push_str(&format!("--- {f} {lang} {scope}\n{html}\n"));
+-                        }
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+-        let golden = "tests/textmate.golden";
+-        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+-            std::fs::write(golden, &out).unwrap();
+-        }
+-        assert_eq!(out, std::fs::read_to_string(golden).unwrap());
+-    }
+-}
++//! Release-gate experiment: no upstream TextMate assets are embedded.
++pub fn tokens(_: &str, _: &str, _: impl FnMut(usize, usize, usize, &[(&str, &str)])) -> Option<String> { None }
+--- /dev/null
++++ b/src/macos.rs
+@@ -0,0 +1,90 @@
++//! Minimal public macOS preference/runtime calls, no generated SDK bindings.
++use core_foundation::base::{CFType, TCFType};
++use core_foundation::boolean::CFBoolean;
++use core_foundation::number::CFNumber;
++use core_foundation::string::CFString;
++use core_foundation_sys::preferences::{CFPreferencesCopyAppValue, kCFPreferencesCurrentApplication};
++use core_text::font::{CTFont, CTFontRef};
++use std::ffi::{c_char,c_void};
++
++fn preference(name: &str) -> Option<CFType> {
++    let name = CFString::new(name);
++    // SAFETY: name is live and valid. This is the documented app-domain lookup;
++    // a nonnull Copy result is retained for the caller.
++    let raw = unsafe { CFPreferencesCopyAppValue(name.as_concrete_TypeRef(), kCFPreferencesCurrentApplication) };
++    (!raw.is_null()).then(|| unsafe { CFType::wrap_under_create_rule(raw) })
++}
++
++pub(crate) fn system_dark() -> bool {
++    preference("AppleInterfaceStyle")
++        .and_then(CFType::downcast_into::<CFString>)
++        .is_some_and(|s| s.to_string().eq_ignore_ascii_case("dark"))
++}
++
++fn smoothing_value(value: Option<CFType>) -> bool {
++    let Some(value) = value else { return true };
++    if let Some(number) = value.downcast::<CFNumber>() { return number.to_i64().is_some_and(|n| n != 0) }
++    if let Some(boolean) = value.downcast::<CFBoolean>() { return bool::from(boolean) }
++    // NSUserDefaults's integer API accepts number strings and treats other types as zero.
++    value.downcast::<CFString>().is_some_and(|s| {
++        let s=s.to_string();
++        let s=s.trim_start();
++        let unsigned=s.strip_prefix(['+','-']).unwrap_or(s);
++        unsigned.bytes().take_while(u8::is_ascii_digit).any(|b| b!=b'0')
++    })
++}
++
++pub(crate) fn system_smoothing() -> bool {
++    smoothing_value(preference("AppleFontSmoothing"))
++}
++
++#[link(name = "AppKit", kind = "framework")]
++unsafe extern "C" {}
++
++#[link(name = "objc", kind = "dylib")]
++unsafe extern "C" {
++    fn objc_getClass(name: *const c_char) -> *mut c_void;
++    fn sel_registerName(name: *const c_char) -> *mut c_void;
++    fn objc_autoreleasePoolPush() -> *mut c_void;
++    fn objc_autoreleasePoolPop(pool: *mut c_void);
++    // Deliberately typed as this one documented selector: object receiver,
++    // selector, two CGFloats (f64 on macOS 64-bit), object result.
++    #[link_name = "objc_msgSend"]
++    fn appkit_monospace(receiver: *mut c_void, selector: *mut c_void, size: f64, weight: f64) -> *const c_void;
++}
++
++pub(crate) fn system_mono(size: f64) -> Option<CTFont> {
++    // SAFETY: the Objective-C class/selector names are static NUL-terminated
++    // strings. NSFont's public constructor is called with its exact ABI;
++    // CTFont/NSFont are toll-free bridged. Retain the result before the thread's
++    // temporary autorelease pool is popped, preserving the existing font.
++    unsafe {
++        let cls=objc_getClass(c"NSFont".as_ptr());
++        let sel=sel_registerName(c"monospacedSystemFontOfSize:weight:".as_ptr());
++        if cls.is_null() || sel.is_null() { return None }
++        let pool=objc_autoreleasePoolPush();
++        let raw=appkit_monospace(cls, sel, size, 0.0);
++        let font=(!raw.is_null()).then(|| CTFont::wrap_under_get_rule(raw as CTFontRef));
++        objc_autoreleasePoolPop(pool);
++        font
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn font_smoothing_respects_numeric_boolean_and_string_states() {
++        assert!(smoothing_value(None));
++        assert!(!smoothing_value(Some(CFNumber::from(0).as_CFType())));
++        assert!(smoothing_value(Some(CFNumber::from(2).as_CFType())));
++        assert!(!smoothing_value(Some(CFBoolean::from(false).as_CFType())));
++        assert!(smoothing_value(Some(CFBoolean::from(true).as_CFType())));
++        assert!(!smoothing_value(Some(CFString::new("0").as_CFType())));
++        assert!(smoothing_value(Some(CFString::new("  -2").as_CFType())));
++    }
++    #[test]
++    fn appkit_returns_the_system_monospace_font() {
++        assert!(system_mono(16.0).is_some());
++    }
++}
