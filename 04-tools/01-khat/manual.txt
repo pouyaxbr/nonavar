@@ -1,0 +1,3 @@
+Khat is not bundled or released through NoNavar yet.
+The install command only checks for an existing Khat 1.0.0 or newer; it downloads nothing.
+See 04-tools/01-khat/README.md.

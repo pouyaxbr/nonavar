@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Offline smoke tests. Fake Homebrew and OS checks never touch the machine.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p "$tmp/bin" "$tmp/home"
+export PATH="$tmp/bin:$PATH" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/test config"
+export NONAVAR_TEST_LOG="$tmp/brew.log"
+cat > "$tmp/bin/uname" <<'MOCK'
+#!/usr/bin/env bash
+case "$1" in -s) echo Darwin;; -m) echo arm64;; *) exit 2;; esac
+MOCK
+cat > "$tmp/bin/brew" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+if [[ "$1" == --version ]]; then printf 'Homebrew test\n'; exit 0; fi
+[[ $# -eq 4 && "$1 $2 $3" == 'bundle install --no-upgrade' ]]
+printf '%s\n' "${4##*/}" >> "$NONAVAR_TEST_LOG"
+cat -- "${4#--file=}" >> "$NONAVAR_TEST_LOG"
+MOCK
+cat > "$tmp/bin/khat" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$1" == --version ]] || exit 2
+if [[ ${NONAVAR_TEST_NO_KHAT:-0} == 1 ]]; then exit 1; fi
+echo 'KHAT 1.0.0'
+MOCK
+chmod +x "$tmp/bin/"*
+cd "$tmp"
+"$repo/install.sh" > "$tmp/default-plan"
+diff -u <(grep '^\[' "$tmp/default-plan") <(printf '%s\n' '[01-base]' '[02-dev-essentials]' '[03-boosters]' '[04-tools]')
+grep -q '01-khat' "$tmp/default-plan"
+! grep -q '^    cask "docker-desktop"' "$tmp/default-plan"
+"$repo/01-base/install" plan ghostty > "$tmp/ghostty-plan"
+grep -q '^    cask "ghostty"' "$tmp/ghostty-plan"
+! grep -q 'maple-mono' "$tmp/ghostty-plan"
+test ! -e "$XDG_CONFIG_HOME" && test ! -e "$NONAVAR_TEST_LOG"
+
+"$repo/03-boosters/install" setup delta > "$tmp/delta"
+grep -q 'brew "git-delta"' "$NONAVAR_TEST_LOG"
+! grep -q 'brew "atuin"' "$NONAVAR_TEST_LOG"
+test ! -e "$XDG_CONFIG_HOME"
+: > "$NONAVAR_TEST_LOG"
+"$repo/install.sh" setup all > "$tmp/all"
+diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base.Brewfile dev.Brewfile boosters.Brewfile)
+! grep -q 'docker-desktop' "$NONAVAR_TEST_LOG"
+grep -q '\[04-tools\]' "$tmp/all"
+test -e "$XDG_CONFIG_HOME/nonavar/load.zsh"
+test -e "$XDG_CONFIG_HOME/nonavar/ghostty.config"
+test -e "$XDG_CONFIG_HOME/nonavar/9900-zsh-highlighting.zsh"
+test -e "$XDG_CONFIG_HOME/nonavar/0301-zoxide.zsh"
+test ! -e "$HOME/.zshrc"
+"$repo/install.sh" apply all >/dev/null
+
+printf '# preserved local edit\n' >> "$XDG_CONFIG_HOME/nonavar/starship.toml"
+: > "$NONAVAR_TEST_LOG"
+if "$repo/install.sh" setup base >"$tmp/conflict" 2>&1; then
+  printf 'Conflicting user config was not caught.\n' >&2
+  exit 1
+fi
+grep -q 'already differs' "$tmp/conflict"
+grep -q '^# preserved local edit$' "$XDG_CONFIG_HOME/nonavar/starship.toml"
+test ! -s "$NONAVAR_TEST_LOG"
+
+"$repo/02-dev-essentials/install" install docker >/dev/null
+grep -q 'cask "docker-desktop"' "$NONAVAR_TEST_LOG"
+! grep -q 'node@24' "$NONAVAR_TEST_LOG"
+
+status=0
+NONAVAR_TEST_NO_KHAT=1 "$repo/04-tools/install" install khat >"$tmp/tools" 2>&1 || status=$?
+test "$status" -eq 3
+grep -q 'separate setup' "$tmp/tools"
+if "$repo/01-base/install" plan nonexistent >/dev/null 2>&1; then exit 1; fi
+printf 'PASS: read-only plan, leaf scope, ordered stations, no overwrite, opt-in Docker, missing Khat reported.\n'

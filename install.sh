@@ -1,103 +1,212 @@
 #!/usr/bin/env bash
-# NoNavar: select a station, install missing packages and/or stage opt-in config.
+# One engine, four stations, numbered leaves. No system config is modified.
 set -euo pipefail
+export LC_ALL=C
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 target="${XDG_CONFIG_HOME:-$HOME/.config}/nonavar"
-
+bound=
+if [[ ${1:-} == --module ]]; then
+  [[ $# -ge 2 ]] || { printf 'Missing module.\n' >&2; exit 2; }
+  bound=$2
+  shift 2
+fi
 usage() {
   cat <<'HELP'
-Usage: ./install.sh <plan|install|apply|setup> [base|dev|boosters|docker|all]
+Start from the NoNavar folder:
+  ./install.sh <plan|install|apply|setup> [base|dev|boosters|tools|all]
+  ./install.sh <plan|install|apply|setup> <station>/<tool>
 
-  plan      Print the packages and managed config files; write nothing.
-  install   Install missing tools with Homebrew Bundle; no broad upgrade.
-  apply     Copy config templates to the NoNavar directory only.
-  setup     Install packages and copy templates. Does not enable the config.
+Station entry points:
+  ./01-base/install [plan|install|apply|setup] [tool]
+  ./02-dev-essentials/install [plan|install|apply|setup] [tool]
+  ./03-boosters/install [plan|install|apply|setup] [tool]
+  ./04-tools/install [plan|install|apply|setup] [tool]
 
-Default station: all (base, dev, boosters). Docker is separate.
-The KHAT guide is in 04-tools/01-khat; there is no KHAT installer yet.
+  plan      Show the selection and config paths without writing anything.
+  install   Install missing Brew packages; verify any separate/manual tools.
+  apply     Copy opt-in config files without touching personal config.
+  setup     Install, verify and stage each selected station in order.
+
+No action means plan. All uses base → dev → boosters → tools.
+Docker is opt-in. Use dev/docker explicitly.
 HELP
 }
 fail() { printf 'NoNavar: %s\n' "$*" >&2; exit 1; }
-[[ $# -ge 1 && $# -le 2 ]] || { usage; exit 2; }
-case "$1" in -h|--help|help) usage; exit 0;; esac
-action=$1
-case "$action" in plan|install|apply|setup) ;; *) usage; exit 2;; esac
-station=${2:-all}
-case "$station" in all) modules=(base dev boosters);; base|dev|boosters|docker) modules=("$station");; *) usage; exit 2;; esac
+usage_error() { usage >&2; exit 2; }
+[[ $# -le 2 ]] || usage_error
+action=${1:-plan}
+case "$action" in -h|--help|help) usage; exit 0;; plan|install|apply|setup) ;; *) usage_error;; esac
+arg=${2:-}
+if [[ -n "$bound" ]]; then
+  [[ "$arg" != */* ]] || usage_error
+  selector="$bound${arg:+/$arg}"
+else
+  selector=${arg:-all}
+fi
+[[ "$selector" != docker ]] || selector=dev/docker
+module=${selector%%/*}
+pick=
+if [[ "$selector" == */* ]]; then
+  pick=${selector#*/}
+  [[ "$pick" =~ ^[a-z][a-z0-9-]*$ && "$module" != all ]] || usage_error
+fi
+case "$module" in
+  all) modules=(base dev boosters tools);;
+  base|dev|boosters|tools) modules=("$module");;
+  *) usage_error;;
+esac
 
-manifests=()
-templates=()
-for m in "${modules[@]}"; do
-  case "$m" in
-    base)
-      manifests+=(01-base/Brewfile)
-      templates+=(01-base/config/base.zsh 01-base/config/starship.toml 01-base/config/ghostty.config)
-      ;;
-    dev)
-      manifests+=(02-dev-essentials/Brewfile)
-      templates+=(02-dev-essentials/config/dev.zsh)
-      ;;
-    boosters)
-      manifests+=(03-boosters/Brewfile)
-      templates+=(03-boosters/config/boosters.zsh)
-      ;;
-    docker)
-      manifests+=(02-dev-essentials/Brewfile.docker)
-      ;;
+folder_of() {
+  case "$1" in
+    base) printf '%s\n' 01-base;;
+    dev) printf '%s\n' 02-dev-essentials;;
+    boosters) printf '%s\n' 03-boosters;;
+    tools) printf '%s\n' 04-tools;;
   esac
+}
+leaves=()
+owners=()
+for m in "${modules[@]}"; do
+  folder=$(folder_of "$m")
+  found=0
+  for d in "$root/$folder"/[0-9][0-9]-*/; do
+    [[ -d "$d" && -r "$d/README.md" ]] || continue
+    leaf=${d%/}; slug=${leaf##*/}; slug=${slug#??-}
+    if [[ -n "$pick" && "$slug" != "$pick" ]]; then continue; fi
+    if [[ -z "$pick" && -f "$d/Brewfile.optional" ]]; then continue; fi
+    leaves+=("$leaf"); owners+=("$m"); found=1
+  done
+  [[ "$found" -eq 1 ]] || fail "No such item: $selector; see $folder/README.md"
 done
-if (("${#templates[@]}")); then templates=(01-base/config/load.zsh "${templates[@]}"); fi
+
+sources=()
+names=()
+stage_config() {
+  local f=$1 n=${1##*/} i
+  for ((i=0;i<${#sources[@]};i++)); do
+    if [[ "${names[$i]}" == "$n" ]]; then
+      [[ "${sources[$i]}" == "$f" ]] || fail "Duplicate config filename: $n"
+      return 0
+    fi
+  done
+  sources+=("$f"); names+=("$n")
+}
+for d in "${leaves[@]}"; do
+  for f in "$d"/config/*; do
+    [[ -f "$f" ]] || continue
+    [[ ! -L "$f" ]] || fail "Refusing a symlink template: $f"
+    case "${f##*/}" in
+      [0-9][0-9][0-9][0-9]-*.zsh|starship.toml|ghostty.config) ;;
+      *) fail "Unexpected config template: $f";;
+    esac
+    stage_config "$f"
+  done
+done
+if (("${#sources[@]}")); then stage_config "$root/support/load.zsh"; fi
 
 if [[ "$action" == plan ]]; then
-  for f in "${manifests[@]}"; do printf '\n%s\n' "$f"; /bin/cat "$root/$f"; done
-  if (("${#templates[@]}")); then
+  printf 'NoNavar plan: %s\n' "$selector"
+  for m in "${modules[@]}"; do
+    printf '\n[%s]\n' "$(folder_of "$m")"
+    for ((i=0;i<${#leaves[@]};i++)); do
+      [[ "${owners[$i]}" == "$m" ]] || continue
+      d=${leaves[$i]}
+      printf '  %s\n' "${d#"$root"/}"
+      for f in "$d"/Brewfile "$d"/Brewfile.optional "$d"/manual.txt; do
+        [[ ! -f "$f" ]] || sed 's/^/    /' "$f"
+      done
+    done
+    if [[ "$m" == dev && -z "$pick" ]]; then
+      printf '  Docker Desktop is opt-in: ./02-dev-essentials/install plan docker\n'
+    fi
+  done
+  if (("${#names[@]}")); then
     printf '\nConfig destination: %s\n' "$target"
-    for f in "${templates[@]}"; do printf '  %s\n' "${f##*/}"; done
+    printf '  %s\n' "${names[@]}"
   fi
   exit 0
 fi
 
-[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail 'First release: Apple Silicon macOS only. plan works anywhere.'
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail 'Installation supports Apple Silicon macOS. plan works anywhere.'
 
-preflight_templates() {
+check_config() {
+  local i path
   [[ ! -L "$target" ]] || fail "Config directory is a symlink: $target"
-  local f path
-  for f in "${templates[@]}"; do
-    path="$target/${f##*/}"
+  for ((i=0;i<${#sources[@]};i++)); do
+    path="$target/${names[$i]}"
     [[ ! -L "$path" ]] || fail "Refusing to overwrite symlink: $path"
-    if [[ -e "$path" ]] && ! cmp -s "$root/$f" "$path"; then
+    if [[ -e "$path" ]] && ! cmp -s "${sources[$i]}" "$path"; then
       fail "Config already differs; keep it or merge the new template yourself: $path"
     fi
   done
 }
-if [[ "$action" == apply || "$action" == setup ]] && (("${#templates[@]}")); then
-  preflight_templates
-fi
+if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then check_config; fi
 
+needs_brew=0
 if [[ "$action" == install || "$action" == setup ]]; then
-  if command -v brew >/dev/null 2>&1; then brew_bin=$(command -v brew)
-  elif [[ -x /opt/homebrew/bin/brew ]]; then brew_bin=/opt/homebrew/bin/brew
-  else fail 'Install Homebrew first: https://brew.sh/'; fi
-  for f in "${manifests[@]}"; do
-    "$brew_bin" bundle install --no-upgrade --file="$root/$f"
+  for d in "${leaves[@]}"; do
+    if [[ -f "$d/Brewfile" || -f "$d/Brewfile.optional" || "${d##*/}" == 01-homebrew ]]; then
+      needs_brew=1
+    fi
   done
 fi
+stage=
+if [[ "$needs_brew" -eq 1 ]]; then
+  if command -v brew >/dev/null 2>&1; then brew_bin=$(command -v brew)
+  elif [[ -x /opt/homebrew/bin/brew ]]; then brew_bin=/opt/homebrew/bin/brew
+  else fail 'Install Homebrew first: https://brew.sh/ (see 01-base/01-homebrew/README.md).'; fi
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+fi
 
-if [[ "$action" == apply || "$action" == setup ]]; then
-  if (("${#templates[@]}")); then
-    preflight_templates
-    mkdir -p -- "$target"
-    for f in "${templates[@]}"; do
-      path="$target/${f##*/}"
-      if [[ ! -e "$path" ]]; then
-        # Noclobber also protects a file created after the preflight.
-        (umask 022; set -o noclobber; /bin/cat "$root/$f" > "$path")
+pending=0
+for m in "${modules[@]}"; do
+  printf '\n[%s]\n' "$(folder_of "$m")"
+  if [[ "$action" == install || "$action" == setup ]]; then
+    if [[ -n "$stage" ]]; then
+      manifest="$stage/$m.Brewfile"
+      : > "$manifest"
+      for ((i=0;i<${#leaves[@]};i++)); do
+        [[ "${owners[$i]}" == "$m" ]] || continue
+        d=${leaves[$i]}
+        for f in "$d"/Brewfile "$d"/Brewfile.optional; do
+          if [[ -f "$f" ]]; then /bin/cat "$f" >>"$manifest"; printf '\n' >>"$manifest"; fi
+        done
+      done
+      if [[ -s "$manifest" ]]; then
+        "$brew_bin" bundle install --no-upgrade --file="$manifest"
+      elif [[ "$m/$pick" == base/homebrew ]]; then
+        "$brew_bin" --version
       fi
+    fi
+    for ((i=0;i<${#leaves[@]};i++)); do
+      [[ "${owners[$i]}" == "$m" ]] || continue
+      d=${leaves[$i]}
+      if [[ -f "$d/check.sh" ]] && ! "$d/check.sh"; then pending=1; fi
     done
-    printf '\nTemplates copied to %s. Your shell and Ghostty settings have not changed.\n' "$target"
-    printf 'Open the station README to enable the features you want.\n'
-  else
-    printf 'No NoNavar config files are needed for Docker.\n'
   fi
+  if [[ "$action" == apply || "$action" == setup ]]; then
+    count=0
+    for ((j=0;j<${#sources[@]};j++)); do
+      f=${sources[$j]}
+      [[ "$f" == "$root/$(folder_of "$m")/"* ]] || continue
+      mkdir -p -- "$target"
+      path="$target/${names[$j]}"
+      if [[ ! -e "$path" ]]; then (umask 022; set -o noclobber; /bin/cat "$f" >"$path"); fi
+      count=$((count+1))
+    done
+    if [[ "$count" -eq 0 ]]; then printf 'No managed config for this selection.\n'; fi
+  fi
+done
+if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then
+  mkdir -p -- "$target"
+  loader="$target/load.zsh"
+  if [[ ! -e "$loader" ]]; then (umask 022; set -o noclobber; /bin/cat "$root/support/load.zsh" >"$loader"); fi
+  printf '\nConfig staged in %s. Your shell and Ghostty settings have not changed.\n' "$target"
+  printf 'Open the station README to enable the features you want.\n'
+fi
+if [[ "$pending" -eq 1 ]]; then
+  printf '\nSome tools require separate setup; see 04-tools/README.md.\n' >&2
+  exit 3
 fi
