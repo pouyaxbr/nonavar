@@ -64,7 +64,9 @@ KEYS
 ----------------------------------------
   Ctrl+\                     Main menu (return to resume the same view or buffer)
   Ctrl+Q                     Close the current view
-  Reader: e / Ctrl+E edit; ? help. Editor: Ctrl+S save; Ctrl+] preview; Ctrl+G help.
+  Reader: e / Ctrl+E edit; ? / F1 help. Editor: Ctrl+S save; Ctrl+] preview; Ctrl+G help.
+  Outside the editor, Ctrl+/ opens help when your terminal sends a distinct key.
+  If a terminal intercepts a shortcut, use the on-screen hint or the alternate key.
 
 REQUIREMENTS
 ----------------------------------------

@@ -16,7 +16,8 @@ HOME=Path.home()
 RAW=os.environ.get("KHAT_UI_SELF", str(HOME/".local/bin/khat"))
 MDD=os.environ.get("KHAT_UI_VIEWER",str(HOME/".local/opt/khat/bin/mdd"))
 LOGO=Path(os.environ.get("KHAT_LOGO",str(HOME/".local/opt/khat/share/logo.png")))
-GRAPHICS=(os.environ.get("TERM_PROGRAM","").lower() in {"ghostty","kitty"} or bool(os.environ.get("KITTY_WINDOW_ID"))) and not os.environ.get("TMUX") and os.environ.get("KHAT_NO_GRAPHICS")!="1"
+KITTY_KEYS=(os.environ.get("TERM_PROGRAM","").lower() in {"ghostty","kitty"} or bool(os.environ.get("KITTY_WINDOW_ID"))) and not os.environ.get("TMUX")
+GRAPHICS=KITTY_KEYS and os.environ.get("KHAT_NO_GRAPHICS")!="1"
 LOGOID=8726101; PREVIEWID=8726102
 # Keep large cover art rich without making the picker cache unbounded.
 PREVIEW_PNG_LIMIT=3*1024*1024
@@ -173,7 +174,7 @@ class Terminal:
  def __enter__(self):
   self.fd=sys.stdin.fileno();self.old=termios.tcgetattr(self.fd)
   tty.setraw(self.fd)
-  self.kitty=GRAPHICS
+  self.kitty=KITTY_KEYS
   send(f"{CSI}?1049h{CSI}?25l{CSI}?1000h{CSI}?1006h"+(f"{CSI}>5u" if self.kitty else ""))
   return self
  def __exit__(self,typ,val,tb):
@@ -442,7 +443,7 @@ class UI:
    if self.mode in ("text","still","guide") and k!=b"\x03":self.back()
    else:self.closed=True
    return
-  if k==b"?":self.help=not self.help;self.force=True;self.dirty=True;return
+  if k in (b"?",b"\x1f"):self.help=not self.help;self.force=True;self.dirty=True;return
   if k==b"\x1b":self.back();return
   if (k==MENU_KEY or re.fullmatch(rb"\x1b\[92;5(?::1)?u",k)) and self.mode!="landing":self.go_home();return
   if self.help and self.mode=="landing" and k==b"n":
@@ -726,11 +727,13 @@ class UI:
    accent=VIOLET if self.mode=="landing" else MINT
    lines=(
     ("← → / ↑ ↓", "انتخاب بخش"),("Enter", "باز کردن بخش انتخاب‌شده"),("1 / 2", "رفتن به خط گرد یا خط نگار"),("n", "راهنمای خط نما"),("g", "پروفایل سازنده در گیت‌هاب")
-   ) if self.mode=="landing" else (("Esc","برگشت به خانه"),("g","رفتن به خط گرد")) if self.mode=="guide" else (("Esc","بازگشت"),("o","باز کردن با برنامهٔ سیستم")) if self.mode=="still" else (
-    (("↑ ↓", "بالا و پایین رفتن"),("← →", "پیمایش افقی جدول و اچ‌تی‌ام‌ال"),("e", "ویرایش فایل اصلی"),("o", "باز کردن با برنامهٔ سیستم"),("Esc", "بازگشت"),(MENU_LABEL,"باز کردن منوی اصلی"))
+   ) if self.mode=="landing" else (("Esc","برگشت به خانه"),("g","رفتن به خط گرد")) if self.mode=="guide" else (("Esc","بازگشت"),("o / Ctrl+O","باز کردن با برنامهٔ سیستم")) if self.mode=="still" else (
+    (("↑ ↓", "بالا و پایین رفتن"),("e / Ctrl+E", "ویرایش فایل اصلی"),("o / Ctrl+O", "باز کردن با برنامهٔ سیستم"),("Esc", "بازگشت"),(MENU_LABEL,"باز کردن منوی اصلی"))
     if self.mode=="text" else
     (("↑ ↓", "جابه‌جایی بین موارد قابل باز کردن"),("Enter", "باز کردن فایل یا ورود به پوشه"),("Backspace", "بازگشت به پوشهٔ بالایی"),(MENU_LABEL,"باز کردن منوی اصلی"),("Esc", "برگشت به صفحهٔ قبل"))
    )
+   if self.mode=="text" and self.document is not None:lines=lines[:1]+(("← →","پیمایش افقی جدول"),)+lines[1:]
+   if self.mode=="still" and self.text_path.suffix.lower()==".svg":lines=(("e / Ctrl+E","ویرایش منبع اس‌وی‌جی"),)+lines
    w=min(64,c-4);x=max(2,(c-w)//2+1);y=3
    put(y,x,"╭"+"─"*(w-2)+"╮",accent,w)
    put(y+1,x,"│"+" "*(w-2)+"│",accent,w);center(y+1,"راهنمای "+name,BAR+";"+accent+";1")
@@ -741,7 +744,7 @@ class UI:
     rtl=visual(l);put(yy,max(x+15,x+w-cells(rtl)-3),rtl,BAR_FG,max(1,w-18))
    yy=min(r-3,y+3+len(lines))
    put(yy,x,"╰"+"─"*(w-2)+"╯",accent,w)
-   ribbon((("Esc / ?","بستن راهنما"),("Ctrl+Q",quit_label)))
+   ribbon((("Esc / F1","بستن راهنما"),("Ctrl+Q",quit_label)))
   elif self.mode=="landing":
    for y in range(1,r+1):row(y)
    band(1,"خط")
@@ -781,7 +784,7 @@ class UI:
      center(credit_y,"توسعه داده شده توسط پویا بهرامی",MUTED)
    if version_y>card_y+1:
     center(version_y,"نسخه: "+VERSION,FAINT+";"+MUTED)
-   keys=[("← → / ↑ ↓","انتخاب"),("Enter","باز کردن"),("?","راهنما")]
+   keys=[("← → / ↑ ↓","انتخاب"),("Enter","باز کردن"),("? / F1","راهنما")]
    if self.menu_return or RETURN_MENU:keys.append(("Esc","بازگشت"))
    ribbon(keys+[("Ctrl+Q",quit_label)])
   elif self.mode=="guide":
@@ -801,7 +804,7 @@ class UI:
     data,w,h=self.preview
     image=(self.preview_key,data,PREVIEWID,max(3,(c-w)//2),4,w,h)
    else:center(5,"پیش‌نمایش ثابت در این ترمینال یا برای این فایل در دسترس نیست",MUTED)
-   keys=[("o","باز کردن با برنامهٔ سیستم"),("Esc","برگشت")]
+   keys=[("o / Ctrl+O","باز کردن با برنامهٔ سیستم"),("Esc","برگشت")]
    if self.text_path.suffix.lower()==".svg":keys.insert(0,("e / Ctrl+E","ویرایش منبع اس‌وی‌جی"))
    ribbon(keys)
   elif self.mode=="text":
@@ -830,9 +833,9 @@ class UI:
       else:
        val,title=readable_line(line,markdown)
        put(y,3,visual(val[:512].expandtabs(2)),MINT+";1" if title else "",c-5)
-   keys=[("↑ ↓","پیمایش"),("e","ویرایش"),("o","باز کردن با برنامهٔ سیستم")]
+   keys=[("↑ ↓","پیمایش"),("e / Ctrl+E","ویرایش"),("o / Ctrl+O","باز کردن با برنامهٔ سیستم")]
    if self.document is not None:keys.insert(1,("← →","پیمایش افقی"))
-   ribbon(keys+[("?","راهنما"),("Esc","بازگشت")])
+   ribbon(keys+[("? / F1","راهنما"),("Esc","بازگشت")])
   else:
    for y in range(1,r+1):row(y)
    band(1,"خط گرد",crumb(self.path),menu=True)
@@ -887,7 +890,7 @@ class UI:
          if k!="txt" or custom or not styled(i,px,i-6,c-px):
           if p.suffix.lower() in HTML:html_raw(i,px,line,c-px)
           else:put(i,px,visual(line[:512].expandtabs(2)),MINT if k=="md" and line.startswith("#") else "",c-px)
-   ribbon((("",self.notice),) if self.notice else (("→ / Enter","باز کردن"),("← / Backspace","پوشهٔ بالایی"),(MENU_LABEL,"منوی اصلی"),("?","راهنما"),("Ctrl+Q",quit_label)))
+   ribbon((("",self.notice),) if self.notice else (("→ / Enter","باز کردن"),("← / Backspace","پوشهٔ بالایی"),(MENU_LABEL,"منوی اصلی"),("? / F1","راهنما"),("Ctrl+Q",quit_label)))
   key=image[0:1]+image[2:] if image else None
   # Erase an old placement on selection, view change, resize or before a child
   # program draws. Uploaded logo pixels stay transparent in Ghostty.

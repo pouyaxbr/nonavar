@@ -1561,23 +1561,34 @@ index 0000000..3896132
 +color-link trailingws "brightred"
 diff --git a/runtime/help/khat-editor.md b/runtime/help/khat-editor.md
 new file mode 100644
-index 0000000..e57db42
+index 0000000..b697f9c
 --- /dev/null
 +++ b/runtime/help/khat-editor.md
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,27 @@
 +╭─────────────────────────────────────────╮
 +│           KHAT EDITOR HELP              │
 +╰─────────────────────────────────────────╯
 +
 +  Ctrl+S    Save the original text
-+  Ctrl+]    Preview saved Markdown
++  Ctrl+]    Preview a saved file, where supported
 +  Ctrl+Q    Close the editor
-+  Ctrl+G    Close this help panel
-+  Ctrl+\    Open KHAT menu when available; quit it to return
++  Ctrl+G    Open or close this help panel
++  Ctrl+\    Open KHAT menu when available (Esc to return)
 +
++  Ctrl+A    Select all
 +  Ctrl+C    Copy
++  Ctrl+V    Paste
 +  Ctrl+Z    Undo
 +  Ctrl+F    Find
++  Ctrl+/    Toggle comment when the filetype supports comments
++            Ctrl+_ is the fallback if the terminal sends only /
 +
-+  Preview is available for Markdown only. Save first if the
-+  document has changes; preview never saves silently.
++  Shift+Arrow          Select
++  Option+Arrow         Move by a word (macOS)
++  Option+Shift+Arrow   Select by a word (macOS)
++  Home / End           Go to the visible line edge
++  Ctrl+Home / End      Go to the start or end of the document
++  Add Shift to Home / End motions to select.
++  Command-arrows work when forwarded by the terminal.
++
++  Save first if the document has changes; preview never saves silently.

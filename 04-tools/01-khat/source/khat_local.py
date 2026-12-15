@@ -46,8 +46,11 @@ def sanitized_svg(raw):
  except (XML.ParseError,ValueError,RecursionError):return None
 
 _COMMON={"؟":"?","۱":"1","۲":"2","١":"1","٢":"2"}
-_APPLE=dict(zip("ثخضاتنلر","eoqhjkgn"))
-_ISIRI=dict(zip("ثخضاتنلد","eoqhjkgn"))
+# Explicit layout values avoid ambiguous text generation on keypress.
+_APPLE={"ث":"e","خ":"o","ض":"q","ا":"h","ت":"j","ن":"k","ل":"g",
+        "ر":"n","ذ":"c","س":"s","ب":"f","ق":"r","ف":"t","ظ":"z","ص":"w",
+        "ژ":"/","چ":"]","ج":"[","ُ":"T","أ":"N"}
+_ISIRI=dict(_APPLE, **{"د":"n","ز":"c"});_ISIRI.pop("ر",None)
 _QWERTY=dict(zip("عظقهجکگن","eoqhjkgn"))
 _LAYOUT={"isiri":_ISIRI,"qwerty":_QWERTY}
 
@@ -58,10 +61,13 @@ def persian_shortcut(k):
  return _COMMON.get(c,table.get(c,c)).encode("utf-8")
 
 def translated_csi(key):
+ if key in (b"\x1bOP",b"\x1b[1P",b"\x1b[11~"):return b"\x1f"
+ legacy=re.fullmatch(rb"\x1b\[27;(\d+);(\d+)~",key)
+ if legacy:key=b"\x1b["+legacy[2]+b";"+legacy[1]+b"u"
  k=re.fullmatch(rb"\x1b\[(\d+)(?::(\d*))?(?::(\d+))?(?:;(\d+)(?::([123]))?)?(?:;[\d:]+)?u",key)
  if not k:return persian_shortcut(key)
  if k[5]==b"3":return b""
- modifier=int(k[4] or b"1")-1
+ modifier=(int(k[4] or b"1")-1)&~(64|128)
  if modifier not in (0,1,4,5):return key
  base=int(k[3] or k[1])
  try:text=chr(base).encode("utf-8")
@@ -69,6 +75,8 @@ def translated_csi(key):
  text=persian_shortcut(text)
  if modifier&4:
   ctl=text.lower()
+  if ctl in (b"/",b"_",b"?"):return b"\x1f"
+  if ctl==b"[":return b"\x1b"
   if len(ctl)==1 and (ctl==b"\\" or b"a"<=ctl<=b"z"):return bytes([ctl[0]&31])
   return key
  if k[2] and modifier&1:

@@ -525,7 +525,7 @@ index 919802d..4365bba 100644
      let s = cx.scale as f64;
      for &i in items {
 diff --git a/src/term/mod.rs b/src/term/mod.rs
-index 0824047..3e22c34 100644
+index 0824047..c82135f 100644
 --- a/src/term/mod.rs
 +++ b/src/term/mod.rs
 @@ -1,3 +1,4 @@
@@ -533,7 +533,109 @@ index 0824047..3e22c34 100644
  pub mod kitty;
  pub mod screen;
  
-@@ -654,6 +655,7 @@ fn csi_u(params: &str) -> Option<Key> {
+@@ -440,6 +441,7 @@ pub const MOUSE_OFF: &str = "\x1b[?1003l\x1b[?1006l\x1b[?1016l\x1b]22;\x1b\\";
+ /// Kitty keyboard flag 1, so Cmd-C reaches the viewer as `CSI 99;9u`.
+ /// Pop it before leaving the alternate screen: each screen keeps its own stack.
+ pub const KEYS_ON: &str = "\x1b[>1u";
++const KHAT_KEYS_ON: &str = "\x1b[>5u";
+ pub const KEYS_OFF: &str = "\x1b[<1u";
+ 
+ /// Asks the terminal for a pointer shape (OSC 22). Terminals without OSC 22 ignore it.
+@@ -465,7 +467,8 @@ pub const SYNC_END: &str = "\x1b[?2026l";
+ /// The alternate screen, cleared, with no line wrap and no cursor, and mouse and key reports on. With `title` it
+ /// saves the window title, which `title` then changes.
+ pub fn enter(pixel_mouse: bool, title: bool) -> String {
+-    format!("{}\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[2J\x1b[H{MOUSE_ON}{KEYS_ON}{SCHEME_ON}{}", if title { "\x1b[22;0t" } else { "" }, if pixel_mouse { PIXEL_MOUSE_ON } else { "" })
++    let report = if khat_key_mode() { KHAT_KEYS_ON } else { KEYS_ON };
++    format!("{}\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[2J\x1b[H{MOUSE_ON}{report}{SCHEME_ON}{}", if title { "\x1b[22;0t" } else { "" }, if pixel_mouse { PIXEL_MOUSE_ON } else { "" })
+ }
+ 
+ /// Undoes `enter`. Rex keeps no saved titles, so an empty title first gives it back its own.
+@@ -603,6 +606,8 @@ pub fn find_da1(b: &[u8]) -> Option<usize> {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum Key {
+     Char(char),
++    /// A reported Unicode character with its independent base-layout key.
++    Layout { text: char, shortcut: char },
+     Ctrl(char),
+     Enter,
+     Esc,
+@@ -648,12 +653,82 @@ fn control(c: u8) -> Key {
+ 
+ /// Reads a kitty keyboard key, `CSI code ; mods u`. Ctrl-letters become the
+ /// key their control byte gives, so they act as they do without the protocol.
++pub(crate) fn khat_key_mode() -> bool {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ENABLED.get_or_init(|| std::env::var("KHAT_VIEWER_CHROME").as_deref() == Ok("1"))
++}
++
++pub(crate) fn khat_layout_shortcut(c: char) -> char {
++    let layout = std::env::var("KHAT_PERSIAN_LAYOUT").unwrap_or_default();
++    let pairs = if layout == "qwerty" {
++        "عeظoقqهhجjکkگgنnدdثcسsفfرrتtزzوwپpخxءvبbلlہuاaئiیyمm"
++    } else if layout == "isiri" {
++        "ثeخoضqاhتjنkلgدnیdزcسsبfقrفtظzصwحpطxرvذbمlعuشaهiغyپmچ]ج["
++    } else {
++        "ثeخoضqاhتjنkلgرnیdذcسsبfقrفtظzصwحpطxدvزbمlعuشaهiغyوmچ]ج[ژ/ُTأN"
++    };
++    match c {
++        '؟' => '?', '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
++        '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
++        _ => {
++            let mut keys = pairs.chars();
++            loop {
++                match (keys.next(), keys.next()) {
++                    (Some(from), Some(to)) if from == c => break to,
++                    (Some(_), Some(_)) => {},
++                    _ => break c,
++                }
++            }
++        }
++    }
++}
++
++fn khat_csi_u(params: &str) -> Option<Key> {
++    let mut fields=params.split(';');
++    let mut keys=fields.next()?.split(':');
++    let primary=keys.next()?.parse::<u32>().ok()?;
++    let shifted=keys.next().and_then(|n| n.parse::<u32>().ok()).and_then(char::from_u32);
++    let alternative=keys.next().and_then(|n| n.parse::<u32>().ok()).and_then(char::from_u32);
++    let mut modifiers=fields.next().unwrap_or("1").split(':');
++    let mods=modifiers.next()?.parse::<u32>().ok()?.saturating_sub(1) & !(64|128);
++    if modifiers.next()==Some("3") { return None }
++    let ch=char::from_u32(primary)?;
++    if primary >= 57399 || primary <= 31 || primary == 127 {
++        return csi_u_legacy(params);
++    }
++    let shortcut=alternative.unwrap_or_else(|| khat_layout_shortcut(ch));
++    match mods {
++        8 if shortcut=='c' => Some(Key::Copy),
++        4 | 5 => match shortcut.to_ascii_lowercase() {
++            '\\' => Some(Key::Ctrl('\\')),
++            '/' | '_' | '?' => Some(Key::Ctrl('/')),
++            '[' => Some(Key::Esc),
++            c @ 'a'..='z' => Some(control(c as u8 - b'a' + 1)),
++            _ => None,
++        },
++        0 | 1 => {
++            let text=if mods==1 { shifted.unwrap_or(ch) } else { ch };
++            if let Some(base)=alternative {
++                let shortcut=if mods==1 { base.to_ascii_uppercase() } else { base };
++                if text!=shortcut { return Some(Key::Layout { text, shortcut }) }
++            }
++            Some(Key::Char(text))
++        }
++        _ => None,
++    }
++}
++
+ fn csi_u(params: &str) -> Option<Key> {
++    if khat_key_mode() { khat_csi_u(params) } else { csi_u_legacy(params) }
++}
++
++fn csi_u_legacy(params: &str) -> Option<Key> {
+     let mut fields = params.split(';').map(|f| f.split(':').next().unwrap_or(""));
+     let code: u32 = fields.next()?.parse().ok()?;
      let mods = fields.next().map_or(Some(1), |m| m.parse::<u32>().ok())?.saturating_sub(1) & !(64 | 128);
      match (mods, char::from_u32(code)?) {
          (8, 'c') => Some(Key::Copy),
@@ -541,11 +643,27 @@ index 0824047..3e22c34 100644
          (4 | 5, c @ 'a'..='z') => Some(control(c as u8 - b'a' + 1)),
          (0, '\x1b') | (4 | 5, '[') => Some(Key::Esc),
          // Kitty sends these as legacy bytes, but a terminal may not.
-@@ -810,6 +812,7 @@ pub fn parse_input(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Input> {
+@@ -747,6 +822,14 @@ pub fn parse_input(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Input> {
+                     (b'~', "6") => keys.push(Input::Key(Key::PageDown)),
+                     (b'~', "1" | "7") => keys.push(Input::Key(Key::Home)),
+                     (b'~', "4" | "8") => keys.push(Input::Key(Key::End)),
++                    (b'P', "" | "1") if khat_key_mode() => keys.push(Input::Key(Key::Ctrl('/'))),
++                    (b'~', "11") if khat_key_mode() => keys.push(Input::Key(Key::Ctrl('/'))),
++                    (b'~', p) if khat_key_mode() && p.starts_with("27;") => {
++                        let mut parts=p[3..].split(';');
++                        if let (Some(mods), Some(code))=(parts.next(),parts.next()) {
++                            keys.extend(khat_csi_u(&format!("{code};{mods}")).map(Input::Key));
++                        }
++                    }
+                     (b'u', p) => keys.extend(csi_u(p).map(Input::Key)),
+                     (b'n', p) => keys.extend(scheme(p).map(Input::Scheme)),
+                     (b't', p) => keys.extend(cell_reply(p).map(Input::Cell)),
+@@ -810,6 +893,8 @@ pub fn parse_input(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Input> {
          }
          match c {
              0x01..=0x1a | 0x7f => keys.push(Input::Key(control(c))),
 +            0x1c => keys.push(Input::Key(Key::Ctrl('\\'))),
++            0x1f if khat_key_mode() => keys.push(Input::Key(Key::Ctrl('/'))),
              _ => {
                  let len = match c {
                      0xc0..=0xdf => 2,
@@ -576,36 +694,43 @@ index 52b2237..b843556 100644
  }
  
 diff --git a/src/viewer/app.rs b/src/viewer/app.rs
-index cadaa08..13cb7f1 100644
+index cadaa08..195f868 100644
 --- a/src/viewer/app.rs
 +++ b/src/viewer/app.rs
-@@ -551,6 +551,25 @@ impl App {
+@@ -534,7 +534,7 @@ impl App {
+     }
+ 
+     pub fn quits(&self, key: Key) -> bool {
+-        key == Key::Ctrl('c') || self.keys.key(key) == Some(Cmd::Quit)
++        key == Key::Ctrl('c') || (super::chrome::khat() && key == Key::Ctrl('q')) || self.keys.key(key) == Some(Cmd::Quit)
+     }
+ 
+     pub fn quits_bind(&self, b: Bind) -> bool {
+@@ -551,6 +551,23 @@ impl App {
      }
  
      pub fn handle(&mut self, key: Key) -> Vec<Action> {
-+        let key = if super::chrome::khat() && self.prompt.is_none() && self.labels.is_none() {
-+            let layout = std::env::var("KHAT_PERSIAN_LAYOUT").unwrap_or_default();
++        let text_mode = self.prompt.is_some() || self.labels.is_some();
++        let key = match key {
++            Key::Layout { text, shortcut } => Key::Char(if text_mode { text } else { shortcut }),
++            _ => key,
++        };
++        let key = if super::chrome::khat() && !text_mode {
 +            match key {
-+                Key::Char('؟') => Key::Char('?'),
-+                Key::Char(c) => {
-+                    let pairs = if layout == "qwerty" {
-+                        "عeظoقqهhجjکkگgنnدdثcسsفfرrتtزzوwپpخxءvبbلlہuاaئiیyمm"
-+                    } else if layout == "isiri" {
-+                        "ثeخoضqاhتjنkلgدnیdزcسsبfقrفtظzصwحpطxرvذbمlعuشaهiغyپm"
-+                    } else {
-+                        "ثeخoضqاhتjنkلgرnیdذcسsبfقrفtظzصwحpطxدvزbمlعuشaهiغyوm"
-+                    };
-+                    pairs.chars().collect::<Vec<_>>().chunks_exact(2)
-+                        .find(|pair| pair[0] == c).map_or(key, |p| Key::Char(p[1]))
++                Key::Ctrl('e') if !self.help && !self.expanded && self.themes.is_none() => return self.run(Cmd::Edit),
++                Key::Ctrl('/') | Key::Char('?' | '؟') if !self.expanded && self.themes.is_none() => {
++                    self.help = !self.help;
++                    self.help_top = 0;
++                    return vec![Action::Help];
 +                }
-+                Key::Ctrl('e') => Key::Char('e'),
++                Key::Char(c) => Key::Char(crate::term::khat_layout_shortcut(c)),
 +                _ => key,
 +            }
 +        } else { key };
          let instant = self.instant(key) || self.prompt.is_some();
          let a = self.handle_key(key);
          if instant { a } else { glide(a) }
-@@ -558,6 +577,11 @@ impl App {
+@@ -558,6 +575,11 @@ impl App {
  
      fn handle_key(&mut self, key: Key) -> Vec<Action> {
          let held = self.prefix.take();
@@ -617,7 +742,7 @@ index cadaa08..13cb7f1 100644
          if key == Key::Copy {
              if self.labels.take().is_some() {
                  return vec![Action::EndLabels, Action::CopySelection];
-@@ -1032,6 +1056,7 @@ impl App {
+@@ -1032,6 +1054,7 @@ impl App {
          if let Some(d) = &self.prompt {
              return format!(" /{d} ");
          }
@@ -625,7 +750,7 @@ index cadaa08..13cb7f1 100644
          let mut s = format!(" {name} ");
          if self.missing {
              s.push_str("(file gone, showing the last version) ");
-@@ -1043,7 +1068,7 @@ impl App {
+@@ -1043,13 +1066,21 @@ impl App {
                  s.push_str(&format!(" \"{}\" {}/{} ", self.query, self.current + 1, self.matches.len()));
              }
          } else if let Some(e) = self.current_entry().filter(|&e| self.notice.is_none() && !self.toc_visible && self.themes.is_none() && self.entries[e].row <= self.scroll && self.scroll > 0) {
@@ -634,6 +759,21 @@ index cadaa08..13cb7f1 100644
          }
          s
      }
+ 
+     fn hint(&self, cmd: Cmd, what: &'static str) -> Option<Hint> {
+-        self.keys.hint(cmd).map(|b| (b.name(), what, b))
++        let hint=self.keys.hint(cmd).map(|b| (b.name(), what, b));
++        if super::chrome::khat() {
++            match cmd {
++                Cmd::Help => return Some(("? / F1".into(), what, Bind::One(Key::Ctrl('/')))),
++                Cmd::Edit => return Some(("e / Ctrl+E".into(), what, Bind::One(Key::Ctrl('e')))),
++                _=>{}
++            }
++        }
++        hint
+     }
+ 
+     fn quit_hint(&self) -> Hint {
 diff --git a/src/viewer/cache.rs b/src/viewer/cache.rs
 index 5a9fd9d..52fecf2 100644
 --- a/src/viewer/cache.rs
@@ -674,7 +814,7 @@ index 5a9fd9d..52fecf2 100644
                  c.place(&c.visible(&v), &v, &mut out);
                  let mut drawn = vec![];
 diff --git a/src/viewer/chrome.rs b/src/viewer/chrome.rs
-index 8c5ce2e..1eb8fab 100644
+index 8c5ce2e..4c8d1e6 100644
 --- a/src/viewer/chrome.rs
 +++ b/src/viewer/chrome.rs
 @@ -1,4 +1,4 @@
@@ -902,8 +1042,8 @@ index 8c5ce2e..1eb8fab 100644
 +            row("t", "فهرست سرفصل ها"),
 +            row("/", "جستجو در متن"),
 +            row("Ctrl+P", "مرور فایل ها"),
-+            row("e", "باز کردن در خط نگار"),
-+            row("Esc  ?", "بازگشت به متن"),
++            row("e / Ctrl+E", "باز کردن در خط نگار"),
++            row("Esc / ? / F1", "بازگشت به متن"),
 +            row("Ctrl+Q  q", "خروج از خط نما"),
 +            vec![(x, "─".repeat(w), Ink::Rule)],
 +        ];
@@ -1119,7 +1259,7 @@ index 5f8c925..d48701e 100644
                  break;
              }
 diff --git a/src/viewer/view.rs b/src/viewer/view.rs
-index 6e25937..3fc5a34 100644
+index 6e25937..a410ba7 100644
 --- a/src/viewer/view.rs
 +++ b/src/viewer/view.rs
 @@ -83,6 +83,7 @@ struct Spot {
@@ -1141,7 +1281,15 @@ index 6e25937..3fc5a34 100644
              Event::Key(Key::Mouse(click, x, y)) if self.listing && click == Click::Move => {
                  self.hover_at = Some((self.spot(x, y), u32::MAX));
                  false
-@@ -838,6 +843,10 @@ impl Viewer {
+@@ -831,6 +836,7 @@ impl Viewer {
+             Event::Key(k) if self.listing => {
+                 trace::log(format_args!("key {k:?}"));
+                 let k = match k {
++                    Key::Layout { text, .. } => Key::Char(text),
+                     Key::Mouse(click, x, y) => {
+                         let spot = self.spot(x, y);
+                         self.hover_at = Some((spot, u32::MAX));
+@@ -838,6 +844,10 @@ impl Viewer {
                      }
                      k => k,
                  };
@@ -1152,7 +1300,7 @@ index 6e25937..3fc5a34 100644
                  let Some(p) = self.picker.as_mut() else { return false };
                  let pick = p.handle(k, self.size.cols, self.size.rows);
                  if pick == Pick::Close {
-@@ -1048,6 +1057,10 @@ impl Viewer {
+@@ -1048,6 +1058,10 @@ impl Viewer {
                  false
              }
              Action::Editor => {
@@ -1163,7 +1311,7 @@ index 6e25937..3fc5a34 100644
                  self.edit();
                  false
              }
-@@ -1165,10 +1178,13 @@ impl Viewer {
+@@ -1165,10 +1179,13 @@ impl Viewer {
      }
  
      fn spot(&self, x: u16, y: u16) -> Spot {
@@ -1180,7 +1328,7 @@ index 6e25937..3fc5a34 100644
      }
  
      fn is_double(&self, col: u16, row: u16) -> bool {
-@@ -1177,6 +1193,15 @@ impl Viewer {
+@@ -1177,6 +1194,15 @@ impl Viewer {
  
      fn mouse_event(&mut self, click: Click, spot: Spot) -> bool {
          let (col, row) = spot.cell;
@@ -1196,7 +1344,7 @@ index 6e25937..3fc5a34 100644
          let rows = self.viewport_rows() as u16;
          let grid = self.grid();
          match click {
-@@ -1206,6 +1231,10 @@ impl Viewer {
+@@ -1206,6 +1232,10 @@ impl Viewer {
                          }
                          return false;
                      };
@@ -1207,7 +1355,7 @@ index 6e25937..3fc5a34 100644
                      if self.app.quits_bind(bind) {
                          let armed = on_click == Some(OnClick::Quit);
                          match self.quit_armed.filter(|_| armed).map(|t| t.elapsed()) {
-@@ -1543,7 +1572,9 @@ impl Viewer {
+@@ -1543,7 +1573,9 @@ impl Viewer {
      }
  
      fn region(&self, (col, row): (u16, u16)) -> Region {
@@ -1218,7 +1366,7 @@ index 6e25937..3fc5a34 100644
              Region::Status
          } else if col <= self.img_col {
              Region::Sidebar
-@@ -1933,7 +1964,7 @@ impl Viewer {
+@@ -1933,7 +1965,7 @@ impl Viewer {
  
      fn view(&self) -> View {
          let scroll_px = self.shown_px();
@@ -1227,7 +1375,7 @@ index 6e25937..3fc5a34 100644
      }
  
      fn show(&mut self) {
-@@ -1976,9 +2007,10 @@ impl Viewer {
+@@ -1976,9 +2008,10 @@ impl Viewer {
              self.cache.free_all(&mut out);
              self.draw_links(&mut out, false);
              self.app.fit_help(chrome::help_max(self.size.cols, self.size.rows, &self.app.keys));
@@ -1240,7 +1388,7 @@ index 6e25937..3fc5a34 100644
              if self.probe.sync {
                  out.push_str(term::SYNC_END);
              }
-@@ -1993,7 +2025,8 @@ impl Viewer {
+@@ -1993,7 +2026,8 @@ impl Viewer {
              self.cache.free_all(&mut out);
              Self::unlink_all(&mut out, &mut self.linked);
              let t = Instant::now();
@@ -1250,7 +1398,7 @@ index 6e25937..3fc5a34 100644
              self.place_preview(&mut out);
              trace::log(format_args!("list drawn took={:.2}ms bytes={}", t.elapsed().as_secs_f64() * 1e3, out.len()));
              self.needs_clear = true;
-@@ -2032,6 +2065,7 @@ impl Viewer {
+@@ -2032,6 +2066,7 @@ impl Viewer {
          let mut out = String::new();
          self.cache.place(&vis, &v, &mut out);
          self.draw_links(&mut out, true);
@@ -1258,7 +1406,7 @@ index 6e25937..3fc5a34 100644
          self.chrome().draw(&mut out);
          if self.probe.sync {
              out.push_str(term::SYNC_END);
-@@ -2068,13 +2102,15 @@ impl Viewer {
+@@ -2068,13 +2103,15 @@ impl Viewer {
  
      /// Writes the OSC 8 cells under the links in view, with `open_links = "terminal"`, and takes back the last frame's.
      fn draw_links(&mut self, out: &mut String, page: bool) {
@@ -1275,7 +1423,7 @@ index 6e25937..3fc5a34 100644
          if next == self.linked {
              return;
          }
-@@ -2138,7 +2174,7 @@ impl Viewer {
+@@ -2138,7 +2175,7 @@ impl Viewer {
      }
  
      fn chrome(&self) -> Chrome<'_> {
@@ -1284,7 +1432,7 @@ index 6e25937..3fc5a34 100644
      }
  
      fn draw_chrome(&mut self) {
-@@ -2146,6 +2182,7 @@ impl Viewer {
+@@ -2146,6 +2183,7 @@ impl Viewer {
              return;
          }
          let mut out = String::new();
@@ -1292,7 +1440,7 @@ index 6e25937..3fc5a34 100644
          self.chrome().draw(&mut out);
          self.tty.write(out.as_bytes());
          self.tty.flush();
-@@ -2333,6 +2370,19 @@ impl Viewer {
+@@ -2333,6 +2371,19 @@ impl Viewer {
          trace::mark("editor reload");
      }
  
@@ -1312,7 +1460,7 @@ index 6e25937..3fc5a34 100644
      fn suspend(&mut self) {
          self.leave_screen();
          // SAFETY: kill takes plain integers; pid 0 sends SIGTSTP to this process group.
-@@ -2638,7 +2688,9 @@ fn image_wait(late: Option<Instant>, pending: usize, now: Instant) -> (bool, Opt
+@@ -2638,7 +2689,9 @@ fn image_wait(late: Option<Instant>, pending: usize, now: Instant) -> (bool, Opt
  
  fn window_title(saved: Option<&str>, now: &str, listing: bool, name: &str) -> Option<String> {
      let template = saved.map(|s| if now.is_empty() { s } else { now })?;

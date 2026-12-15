@@ -15,7 +15,7 @@ cp -R "$(go env GOMODCACHE)/github.com/micro-editor/tcell/v2@v2.0.13" ./khat-tce
 chmod -R u+w ./khat-tcell
 git apply --directory=khat-tcell /path/to/tcell-v2.0.13.patch
 go test ./internal/display ./internal/action ./internal/buffer
-go test github.com/micro-editor/tcell/v2 -run '^TestKhatCSIu$'
+go test github.com/micro-editor/tcell/v2 -run '^TestKhat'
 CGO_ENABLED=0 go build -trimpath -o micro-rtl-bin ./cmd/micro
 ```
 
@@ -35,3 +35,7 @@ keybind = super+shift+arrow_right=csi:1;10C
 keybind = super+shift+arrow_up=csi:1;10A
 keybind = super+shift+arrow_down=csi:1;10B
 ```
+
+## کلیدهای فارسی و انگلیسی
+
+کلیدهای ویرایش فقط وقتی به حروف معادل نگاشت می‌شوند که ترمینال واقعاً Ctrl را گزارش کند. ترتیب اولویت: کلید فیزیکی گزارش‌شده در CSI-u، چیدمان ANSI «Persian» اپل، سپس مسیر قدیمی ترمینال. نوشتن «ژ»، «؟» و «/» نباید میان‌بر اجرا کند. اگر ترمینال در جواب Ctrl+/ فقط یک «/» بی‌علامت می‌دهد، `Ctrl+_` میان‌بر جایگزین برای کامنت است.

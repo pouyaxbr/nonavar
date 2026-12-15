@@ -71,10 +71,10 @@ index f5849f2..2b6da03 100644
  		} else if part {
 diff --git a/khat_keys.go b/khat_keys.go
 new file mode 100644
-index 0000000..7ac34e9
+index 0000000..0cd672c
 --- /dev/null
 +++ b/khat_keys.go
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,147 @@
 +package tcell
 +
 +import (
@@ -95,6 +95,17 @@ index 0000000..7ac34e9
 +		return true
 +	}
 +	return strings.HasPrefix(os.Getenv("TERM"), "xterm-kitty")
++}
++
++// The unshifted ANSI keys for the macOS com.apple.keylayout.Persian
++// layout, measured with UCKeyTranslate. Used only for an explicitly
++// Ctrl-modified key after checking the terminal's reported base key.
++var khatApplePersian = map[rune]rune{
++	'ش': 'a', 'ز': 'b', 'ذ': 'c', 'ی': 'd', 'ث': 'e', 'ب': 'f', 'ل': 'g',
++	'ا': 'h', 'ه': 'i', 'ت': 'j', 'ن': 'k', 'م': 'l', 'و': 'm', 'ر': 'n',
++	'خ': 'o', 'ح': 'p', 'ض': 'q', 'ق': 'r', 'س': 's', 'ف': 't', 'ع': 'u',
++	'د': 'v', 'ص': 'w', 'ط': 'x', 'غ': 'y', 'ظ': 'z',
++	'ج': '[', 'چ': ']', 'ژ': '/', 'ک': ';', 'گ': '\'', '،': ',', 'پ': '`',
 +}
 +
 +// CSI-u supplies the PC-101 base key even on a Persian layout. Preserve all
@@ -150,13 +161,7 @@ index 0000000..7ac34e9
 +						r = rune(v)
 +					}
 +				}
-+				// Fallback for com.apple.keylayout.Persian; reporting the
-+				// actual key is required for other layouts with collisions.
-+				if v, ok := map[rune]rune{
-+					'س': 's', 'ل': 'g', 'ض': 'q', 'چ': ']', 'ذ': 'c', 'د': 'v',
-+					'ط': 'x', 'ظ': 'z', 'غ': 'y', 'ب': 'f', 'ف': 't', 'ث': 'e', 'خ': 'o',
-+					'ا': 'h', 'ت': 'j', 'ن': 'k', 'ر': 'n', 'ی': 'd',
-+				}[r]; ok {
++				if v, ok := khatApplePersian[r]; ok {
 +					r = v
 +				}
 +				if r >= 128 && !(code >= 57350 && code <= 57353) {
@@ -168,8 +173,18 @@ index 0000000..7ac34e9
 +					r -= 'a' - 1
 +				case r >= 'A' && r <= 'Z':
 +					r -= 'A' - 1
++				case r == '[':
++					r = 27
 +				case r == ']':
 +					r = 29
++				case r == '/':
++					// Micro's comment plug-in uses Ctrl+_ (0x1f). Treat
++					// the explicit Ctrl+/ keyboard chord as that action.
++					// Never infer Ctrl from a bare slash, ژ or ؟.
++					r = 31
++					mods &^= ModShift
++				case r == '_' || r == '-':
++					r = 31
 +				case r == '\\':
 +					r = 28
 +				case r == ' ':
@@ -209,14 +224,15 @@ index 0000000..7ac34e9
 +}
 diff --git a/khat_keys_test.go b/khat_keys_test.go
 new file mode 100644
-index 0000000..07c11b9
+index 0000000..d5b12a5
 --- /dev/null
 +++ b/khat_keys_test.go
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,73 @@
 +package tcell
 +
 +import (
 +	"bytes"
++	"fmt"
 +	"testing"
 +)
 +
@@ -243,6 +259,45 @@ index 0000000..07c11b9
 +		e := events[0].(*EventKey)
 +		if e.Key() != tc.key || e.Rune() != tc.rune || e.Modifiers() != tc.mods {
 +			t.Fatalf("%q got (%v, %v, %v) wanted (%v, %v, %v)", tc.seq, e.Key(), e.Rune(), e.Modifiers(), tc.key, tc.rune, tc.mods)
++		}
++	}
++}
++
++func TestKhatEditorApplePhysicalShortcuts(t *testing.T) {
++	for ch, latin := range khatApplePersian {
++		code := rune(latin) & 31
++		if latin == '/' {
++			code = 31
++		}
++		if !(latin >= 'a' && latin <= 'z' || latin == '[' || latin == ']' || latin == '/') {
++			continue
++		}
++		for _, seq := range []string{
++			fmt.Sprintf("\x1b[%d;5u", latin),
++			fmt.Sprintf("\x1b[%d;5:1u", ch),
++			fmt.Sprintf("\x1b[%d::%d;5u", ch, latin),
++		} {
++			s := tScreen{escbuf: new(bytes.Buffer)}
++			var ev []Event
++			if _, ok := s.parseKhatCSIu(bytes.NewBufferString(seq), &ev); !ok || len(ev) != 1 {
++				t.Fatalf("missing %q", seq)
++			}
++			e := ev[0].(*EventKey)
++			if e.Key() != Key(code) || e.Modifiers() != ModCtrl {
++				t.Fatalf("%q -> %v/%v, expected Ctrl %d", seq, e.Key(), e.Modifiers(), code)
++			}
++		}
++	}
++	for _, ch := range []rune{'ژ', '؟', '/', 'ض', 'س', 'ث', 'ش'} {
++		s := tScreen{escbuf: new(bytes.Buffer)}
++		var ev []Event
++		seq := fmt.Sprintf("\x1b[%du", ch)
++		if _, ok := s.parseKhatCSIu(bytes.NewBufferString(seq), &ev); !ok || len(ev) != 1 {
++			t.Fatalf("missing %q", seq)
++		}
++		e := ev[0].(*EventKey)
++		if e.Key() != KeyRune || e.Rune() != ch || e.Modifiers() != ModNone {
++			t.Fatalf("plain character changed: %q", seq)
 +		}
 +	}
 +}
