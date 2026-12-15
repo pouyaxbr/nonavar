@@ -1,25 +1,45 @@
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به بوسترها</kbd></a></p>
+
 # یه مثال کوتاه به جای راهنمای بلند
 
-[برگشت به بوسترها](../README.md) | [خانه نو نوار](../../README.md)
+![کاور راهنمای # یه مثال کوتاه به جای راهنمای بلند](../../assets/guide-tldr.png)
 
-وقتی شکل درست یه دستور یادت نیست، `tldr` چند مثال دم‌دستی می‌ده. بسته Homebrew اسمش `tlrc` است.
+اگه شکل درست یه دستور یادت نیست، `tldr` به‌جای یه راهنمای بلند چندتا مثال نشونت می‌ده. اسم بسته‌ش توی Homebrew `tlrc`ـه.
 
-## نصب تکی
+## 📦 نحوه نصب
 
-از پوشه اصلی ریپو:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
-./03-boosters/install plan tldr
 ./03-boosters/install setup tldr
 ```
 
-## امتحانش کن
+### نصب کل ایستگاه
 
-```zsh
-tldr --version
-tldr git diff
+این دستور فقط ایستگاه بوسترها رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- boosters
 ```
 
-> ممکنه بار اول برای گرفتن صفحه‌های راهنما به اینترنت نیاز داشته باشه.
+### ⚡ نصب آسان پیشنهادی
 
-[فهرست بسته همین ابزار](Brewfile)
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
+tldr tar
+```
+
+باید چند مثال برای باز کردن و ساختن آرشیو ببینی. برای گرفتن راهنماها ممکنه بار اول اینترنت لازم باشه.
+
+---
+
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به بوسترها</kbd></a></p>

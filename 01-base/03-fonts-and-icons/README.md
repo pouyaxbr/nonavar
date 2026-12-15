@@ -2,18 +2,40 @@
 
 # ۰۳ - فونت و آیکن‌ها
 
-**Maple Mono NF** حروف، اعداد و فاصله‌ها رو هم‌عرض نگه می‌داره تا ستون‌های ترمینال مرتب بمونن. آیکن‌های پوشه و شاخه داخل خودِ [نسخه NF فونت](https://github.com/subframe7536/maple-font/blob/variable/docs/choose.md) هستن. Starship یا ابزارهای دیگه انتخاب می‌کنن کدوم آیکن رو نشون بدن؛ فایل آیکن جدا نصب نمی‌شه.
+![کاور راهنمای فونت و آیکن‌ها](../../assets/guide-fonts-and-icons.png)
+
+Maple Mono NF ستون‌ها رو مرتب نگه می‌داره و آیکن‌های پوشه و شاخه رو هم داخل خود فونت داره؛ لازم نیست آیکن جدا نصب کنی.
 
 ## 📦 نحوه نصب
 
-اگه پایه رو کامل نصب کردی، فونت رو هم داری. برای نصب جدا، این دستور رو از پوشه اصلی نو نوار بزن:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
 ./01-base/install setup fonts
 ```
 
-وقتی [تم نو نوار رو به Ghostty وصل می‌کنی](../02-ghostty/README.md#تم-رو-به-ghostty-وصل-کن)، خودش از همین فونت استفاده می‌کنه.
+### نصب کل ایستگاه
+
+این دستور فقط ایستگاه پایه ترمینال رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
+```
+
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+توی **Font Book** دنبال **Maple Mono NF** بگرد. اگر تم نو نوار روی Ghostty فعاله، پنجره رو دوباره باز کن تا فونت جدید رو ببینی.
 
 ---
 
-[مرحله بعد: Zsh →](../04-zsh/README.md)
+<p dir="rtl"><a href="../04-zsh/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>

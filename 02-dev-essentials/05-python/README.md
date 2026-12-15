@@ -1,33 +1,53 @@
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به الزامات توسعه</kbd></a></p>
+
 # ۰۵ - پایتون
 
-[برگشت به الزامات توسعه](../README.md)
+![کاور راهنمای پایتون](../../assets/guide-python.png)
 
-برای اسکریپت‌ها، ابزارهای توسعه و پروژه‌های داده، این ایستگاه Python 3.14 رو کنار نسخه‌های دیگه نصب می‌کنه.
+یه حساب کوچک یا یه اسکریپت پایتون رو همون‌جا اجرا کن؛ برای هر پروژه هم می‌تونی وابستگی‌هاش رو جدا نگه داری.
 
-## نصب تکی
+## 📦 نحوه نصب
 
-از پوشه اصلی نو نوار:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
-./02-dev-essentials/install plan python
 ./02-dev-essentials/install setup python
 ```
 
-[فهرست نصب](Brewfile) و [تنظیم مسیر](config/0205-python.zsh) جدا هستن. تا وقتی لودر رو فعال نکردی، مسیر پیش‌فرض شل عوض نمی‌شه. برای امتحان توی همین تب:
-
-```zsh
-source "${XDG_CONFIG_HOME:-$HOME/.config}/nonavar/load.zsh"
-python3 --version
-```
-
-## وابستگی هر پروژه سر جای خودش
-
-تو پوشه پروژه، اگه از قبل محیط مجازی نداری:
+`setup` تنظیمات نسخه نو نوار رو آماده می‌کنه. اگه لودر نو نوار فعاله، یه تب تازه باز کن. اگه هنوز فعال نیست، برای همین تب می‌تونی این رو بزنی:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip --version
+source "${XDG_CONFIG_HOME:-$HOME/.config}/nonavar/load.zsh"
 ```
 
-برای خروج از محیط هم `deactivate` رو بزن. نسخه پایتون موردنیاز پروژه به تنظیم پیش‌فرض این کیت اولویت داره.
+نسخه‌ای که خود پروژه مشخص کرده همچنان اولویت داره.
+
+### نصب کل ایستگاه
+
+این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
+```
+
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
+python3 -c 'print(2 + 2)'
+```
+
+باید `4` ببینی. برای پروژه‌ها بهتره بسته‌ها رو توی محیط مجازی همون پروژه نصب کنی.
+
+---
+
+<p dir="rtl"><a href="../06-ipython/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>

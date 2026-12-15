@@ -1,29 +1,53 @@
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به الزامات توسعه</kbd></a></p>
+
 # ۰۳ - Node و npm
 
-[برگشت به الزامات توسعه](../README.md)
+![کاور راهنمای Node و npm](../../assets/guide-node.png)
 
-Node.js جاوااسکریپت رو بیرون از مرورگر اجرا می‌کنه؛ npm هم ابزار مدیریت بسته‌ست که همراه Node میاد. نو نوار شاخه ۲۴ رو نصب می‌کنه، نه یه نسخه جدا از npm.
+با Node.js جاوااسکریپت رو بیرون مرورگر اجرا کن؛ npm هم باهاش میاد.
 
-## نصب تکی
+## 📦 نحوه نصب
 
-از پوشه اصلی نو نوار:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
-./02-dev-essentials/install plan node
 ./02-dev-essentials/install setup node
 ```
 
-| فایل | چه کاری می‌کنه؟ |
-| :--- | :--- |
-| [Brewfile](Brewfile) | Node.js 24 رو نصب می‌کنه |
-| [تنظیم مسیر](config/0203-node.zsh) | توی شل تعاملی نو نوار، Node نصب‌شده رو قابل پیدا کردن می‌کنه |
+`setup` تنظیمات نسخه نو نوار رو آماده می‌کنه. اگه لودر نو نوار فعاله، یه تب تازه باز کن. اگه هنوز فعال نیست، برای همین تب می‌تونی این رو بزنی:
 
-اگه قبلاً [لودر نو نوار](../../01-base/README.md) رو فعال کردی، یه تب تازه باز کن. برای امتحان فقط توی همین تب:
-
-```zsh
+```bash
 source "${XDG_CONFIG_HOME:-$HOME/.config}/nonavar/load.zsh"
-node -v
-npm -v
 ```
 
-تو پروژه‌ای که `package-lock.json` داره، معمولاً `npm ci` وابستگی‌ها رو طبق همون فایل نصب می‌کنه. اگه پروژه نسخه مشخص Node خواسته، همون نسخه ملاکه.
+نسخه‌ای که خود پروژه مشخص کرده همچنان اولویت داره.
+
+### نصب کل ایستگاه
+
+این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
+```
+
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
+node -e 'console.log(2 + 2)'
+```
+
+باید `4` ببینی. `npm --version` هم نصب npm رو چک می‌کنه.
+
+---
+
+<p dir="rtl"><a href="../04-pnpm/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>

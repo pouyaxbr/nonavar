@@ -1,23 +1,45 @@
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به الزامات توسعه</kbd></a></p>
+
 # ۰۶ - IPython
 
-[برگشت به الزامات توسعه](../README.md)
+![کاور راهنمای IPython](../../assets/guide-ipython.png)
 
-IPython یه پوسته تعاملی برای پایتونه. اگه فقط می‌خوای یه تکه کد رو سریع امتحان کنی، لازم نیست اول یه فایل بسازی.
+ایده‌هات رو با پایتون همون‌جا امتحان کن، بدون اینکه هر بار یه فایل بسازی.
 
-## نصب تکی
+## 📦 نحوه نصب
 
-از پوشه اصلی نو نوار:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
-./02-dev-essentials/install plan ipython
 ./02-dev-essentials/install install ipython
-ipython --version
 ```
 
-[فهرست نصب همین ابزار](Brewfile). بعد `ipython` رو بزن و مثلاً داخلش بنویس:
+### نصب کل ایستگاه
 
-```python
-sum([10, 14])
+این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
 ```
 
-برای خروج `exit` رو بزن. بسته‌های نصب‌شده داخل محیط مجازی پروژه لزوماً توی IPython سراسری Homebrew در دسترس نیستن؛ اگه برای همون پروژه لازمش داری، IPython رو داخل محیط خود پروژه نصب و اجرا کن.
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
+ipython -c 'print(sum([10, 14]))'
+```
+
+باید `24` ببینی. اگر می‌خوای به بسته‌های یه محیط مجازی دسترسی داشته باشی، IPython رو داخل همون محیط اجرا کن.
+
+---
+
+<p dir="rtl"><a href="../07-docker/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>

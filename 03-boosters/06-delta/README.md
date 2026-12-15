@@ -1,25 +1,45 @@
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به بوسترها</kbd></a></p>
+
 # تغییرات Git رو راحت‌تر ببین
 
-[برگشت به بوسترها](../README.md) | [خانه نو نوار](../../README.md)
+![کاور راهنمای # تغییرات Git رو راحت‌تر ببین](../../assets/guide-delta.png)
 
-سطرهای حذف‌شده و اضافه‌شده رنگ جدا دارن؛ دستور هم همون git diff می‌مونه.
+توی دیف سریع‌تر بفهم چی حذف یا اضافه شده. نو نوار تنظیم Git رو خودش عوض نمی‌کنه.
 
-## نصب تکی
+## 📦 نحوه نصب
 
-از پوشه اصلی ریپو:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
-./03-boosters/install plan delta
 ./03-boosters/install setup delta
 ```
 
-## امتحانش کن
+### نصب کل ایستگاه
 
-```zsh
-delta --version
+این دستور فقط ایستگاه بوسترها رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- boosters
+```
+
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
 git -c pager.diff=delta diff
 ```
 
-> نو نوار تنظیم Git رو تغییر نمی‌ده. اگر تستش رو پسندیدی، اول `git config --global --get pager.diff` رو چک کن، بعد در صورت تمایل `git config --global pager.diff delta` بزن. برای برگشت مقدار قبلی رو برگردون؛ اگر خالی بود با `git config --global --unset pager.diff` پاکش کن.
+توی یه پروژه Git با تغییرهای stageنشده بزن. این تغییر فقط برای همین اجراست؛ `git diff` عادی دست‌نخورده می‌مونه.
 
-[فهرست بسته همین ابزار](Brewfile)
+---
+
+<p dir="rtl"><a href="../07-tldr/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>

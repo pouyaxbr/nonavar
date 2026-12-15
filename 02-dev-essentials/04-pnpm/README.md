@@ -1,19 +1,47 @@
+<p dir="rtl"><a href="../README.md"><kbd>↩ برگشت به الزامات توسعه</kbd></a></p>
+
 # ۰۴ - pnpm
 
-[برگشت به الزامات توسعه](../README.md)
+![کاور راهنمای pnpm](../../assets/guide-pnpm.png)
 
-pnpm برای نصب بسته‌های جاوااسکریپته. انتخاب خوبیه وقتی خود پروژه باهاش تنظیم شده؛ لازم نیست برای استفاده از نو نوار یه پروژه npm رو تبدیل کنی.
+وابستگی‌های پروژه رو نصب کن، بدون اینکه برای هر پروژه دوباره همه بسته‌های یکسان رو کپی کنی.
 
-## نصب تکی
+## 📦 نحوه نصب
 
-از پوشه اصلی نو نوار:
+### نصب همین ابزار
+
+از پوشه اصلی نو نوار بزن:
 
 ```bash
-./02-dev-essentials/install plan pnpm
 ./02-dev-essentials/install install pnpm
-pnpm -v
 ```
 
-[فهرست نصب همین ابزار](Brewfile) پکیج pnpm رو می‌گیره. برای اجرای پروژه جاوااسکریپت هم [Node](../03-node/README.md) باید در دسترس باشه.
+پن‌پی‌ام برای کار کردن به [Node.js](../03-node/README.md) نیاز داره.
 
-> اگه توی پروژه `pnpm-lock.yaml` داری، دستور مناسبش رو از راهنمای همون پروژه بردار. `pnpm install --frozen-lockfile` برای نصب مطابق فایل قفل موجوده؛ اگر فایل با پروژه جور نباشه، خطا می‌ده و خودش تغییرش نمی‌ده.
+### نصب کل ایستگاه
+
+این دستور فقط ایستگاه الزامات توسعه رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- dev
+```
+
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
+pnpm list --depth 0
+```
+
+توی یک پروژه pnpm بزن تا وابستگی‌های مستقیم همون پروژه رو ببینی.
+
+---
+
+<p dir="rtl"><a href="../05-python/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>

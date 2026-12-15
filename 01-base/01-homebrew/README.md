@@ -2,20 +2,46 @@
 
 # ۰۱ - Homebrew
 
-Homebrew برنامه‌ها و ابزارهای ترمینال رو برات نصب می‌کنه. روی مک تازه، این اولین قدمه؛ بقیه پایه رو نو نوار باهاش می‌چینه.
+![کاور راهنمای Homebrew](../../assets/guide-homebrew.png)
+
+نصب و آپدیت برنامه‌ها و ابزارهای ترمینال رو از یه جا انجام بده، به‌جای اینکه برای هر کدوم دنبال یه نصب‌کننده بگردی.
 
 ## 📦 نحوه نصب
 
-**۱. دستور رسمی [Homebrew](https://brew.sh/) رو توی Terminal مک بزن.** اگه از قبل `brew --version` شماره نسخه نشون می‌ده، نیازی به نصب دوباره نیست.
+### نصب همین ابزار
+
+دستور رسمی Homebrew رو توی ترمینال بزن:
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-**۲. وقتی نصب تموم شد،** اگر بخش **Next steps** ظاهر شد، دستورهایی که زیرش نوشته رو همون‌طور اجرا کن تا ترمینال `brew` رو بشناسه.
+این [دستور رسمی Homebrew](https://brew.sh/)ـه. اگه بعد نصب بخش **Next steps** ظاهر شد، دستورهای همون بخش رو اجرا کن تا ترمینال `brew` رو بشناسه.
 
-**۳. برگرد به [نحوه نصب پایه](../README.md)** و دستور نصب نو نوار رو بزن.
+### نصب کل ایستگاه
+
+این دستور فقط ایستگاه پایه ترمینال رو نصب می‌کنه.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
+```
+
+### ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
+
+## 🧪 یه بار امتحانش کن
+
+```bash
+brew --version
+```
+
+اگه شماره نسخه رو دیدی، Homebrew آماده‌ست.
 
 ---
 
-[مرحله بعد: Ghostty →](../02-ghostty/README.md)
+<p dir="rtl"><a href="../02-ghostty/README.md"><kbd>راهنمای بعدی ↪</kbd></a></p>
