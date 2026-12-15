@@ -14,13 +14,19 @@
 | [افزونه‌های Zsh](04-zsh/README.md) | مسیر رو با Tab کامل می‌کنن و موقع تایپ دستور پیشنهاد می‌دن. |
 | [Starship](05-starship/README.md) | مسیر پوشه و وضعیت Git رو کنار خط فرمان نشون می‌ده. |
 
-## نصب پایه ترمینال
+## 🧱 نصب پایه ترمینال
+
+این دستور Homebrew، Ghostty، فونت و آیکن‌ها، افزونه‌های Zsh و Starship رو آماده می‌کنه.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
 ```
 
-## نصب آسان پیشنهادی
+📌 فقط یکی رو می‌خوای؟ از جدول بالا روی اسمش بزن تا دستور نصب تکی‌ش رو ببینی.
+
+## ⚡ نصب آسان پیشنهادی
+
+برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
