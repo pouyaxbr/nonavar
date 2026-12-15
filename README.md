@@ -33,28 +33,51 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 | **۰۴ - ابزارها** | ابزارهایی که خودمون می‌سازیم و نگه می‌داریم. | [همه ابزارها](04-tools/README.md) |
 
 
-## ⚡ یه شروع تمیز
+## ⚡ یه شروع تمیز و راحت
 
-<p dir="rtl" align="right"><strong>۱. اول Homebrew رو آماده کن.</strong> روی مک تازه، دستور رسمی رو از <a href="01-base/01-homebrew/README.md">راهنمای Homebrew</a> بزن.</p>
-
-<p dir="rtl" align="right"><strong>۲. نو نوار رو بگیر.</strong> با Git و حسابی که به ریپوی خصوصی دسترسی داره، توی Terminal بزن:</p>
+<p dir="rtl" align="right">روی مک Apple Silicon، کل این باکس رو کپی کن، توی Terminal بچسبون و Enter بزن. برای شروع لازم نیست Git نصب کنی یا چیزی کلون کنی.</p>
 
 ```bash
-git clone https://github.com/pouyaxbr/nonavar.git
-cd nonavar
+/bin/bash <<'NONAVAR'
+set -e
+if [ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]; then
+  echo 'Open this in Terminal on an Apple Silicon Mac.' >&2; exit 1
+fi
+dest="$HOME/Documents/nonavar"
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  echo "Already exists; nothing changed: $dest" >&2; exit 1
+fi
+if [ ! -x /opt/homebrew/bin/brew ]; then
+  installer="$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  /bin/bash -c "$installer" </dev/tty
+fi
+brew_env="$(/opt/homebrew/bin/brew shellenv)"
+eval "$brew_env"
+command -v gh >/dev/null 2>&1 || /opt/homebrew/bin/brew install gh </dev/tty
+gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --web --git-protocol https </dev/tty
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+gh api --hostname github.com repos/pouyaxbr/nonavar/tarball/main > "$work/nonavar.tar.gz"
+mkdir "$work/source"
+/usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
+test -x "$work/source/install.sh"
+mkdir -p "$HOME/Documents"
+if [ -e "$dest" ] || [ -L "$dest" ]; then exit 1; fi
+mv "$work/source" "$dest"
+cd "$dest"
+status=0
+./install.sh start </dev/tty || status=$?
+if [ "$status" -eq 3 ]; then
+  echo 'NoNavar is set up. Khat still needs its separate package.'
+else
+  exit "$status"
+fi
+NONAVAR
 ```
 
-اگه Git نصب نیست، `brew install git` رو بزن. برای روش ورود به ریپوی خصوصی، [راهنمای GitHub](https://docs.github.com/en/get-started/git-basics/about-remote-repositories) رو ببین. اگه از قبل ریپو رو داری، به‌جای کلون دوباره همون پوشه رو باز کن و `git pull --ff-only` بزن.
+اگه [Homebrew](https://brew.sh/) نصب نباشه، نصب‌کننده رسمی باز می‌شه و وسط کار ممکنه تأیید بخواد. چون ریپو فعلاً خصوصیه، اگه از قبل وارد نشده باشی، [ورود به GitHub](https://cli.github.com/manual/gh_auth_login) توی مرورگر باز می‌شه؛ با حسابی وارد شو که به نو نوار دسترسی داره.
 
-<p dir="rtl" align="right"><strong>۳. نصب کن و راهش بنداز.</strong></p>
-
-```bash
-./install.sh start
-```
-
-این دستور چهار ایستگاه رو به‌ترتیب جلو می‌بره و تنظیمات Ghostty و Zsh رو با بک‌آپ وصل می‌کنه. بعد یه تب تازه باز کن؛ اگه Ghostty باز بوده، کامل ببند و دوباره بازش کن.
-
-> Docker جدا نصب می‌شه و بسته نصب «خط» هنوز توی ریپو نیست. [پیش‌فرض‌کردن Ghostty و Quick Terminal](01-base/02-ghostty/README.md) از تنظیمات مک و خود برنامه انجام می‌شن.
+بعد از نصب یه تب تازه باز کن. پوشه موجود `~/Documents/nonavar` دست نمی‌خوره. اگه دانلود تموم شد ولی مرحله نصب قطع شد، از داخل همون پوشه `./install.sh start` رو دوباره بزن. Docker جداست و بسته نصب «خط» هنوز توی ریپو نیست.
 
 ## 📌 قبل از نصب
 
