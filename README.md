@@ -12,19 +12,18 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 
 اول فایل مارک‌داون تسک رو می‌خونیم، بعد سورس رو پیدا می‌کنیم، تغییرش می‌دیم و با `git diff` نتیجه رو می‌بینیم. توی نو نوار، همه‌چیز توی همون ترمینال می‌مونه.
 
+<table>
+<tr><td dir="rtl">
 <details dir="rtl">
-<summary dir="rtl">قبل: ترمینال معمولی</summary>
-
-![همون تسک در ترمینال معمولی](99-assets/nonavar-before.gif)
-
+<summary dir="rtl"><img src="99-assets/terminal-before.svg" width="22" height="20" alt=""> <kbd>قبل</kbd> <strong>ترمینال معمولی</strong></summary>
+<img src="99-assets/nonavar-before.gif" alt="همون تسک در ترمینال معمولی">
 </details>
-
 <details dir="rtl">
-<summary dir="rtl">بعد: ترمینال نو نوار</summary>
-
-![همون تسک با نو نوار](99-assets/nonavar-after.gif)
-
+<summary dir="rtl"><img src="99-assets/terminal-after.svg" width="22" height="20" alt=""> <kbd>بعد</kbd> <strong>ترمینال نو نوار</strong></summary>
+<img src="99-assets/nonavar-after.gif" alt="همون تسک با نو نوار">
 </details>
+</td></tr>
+</table>
 
 ## 🧭 از کجا شروع کنم؟
 
