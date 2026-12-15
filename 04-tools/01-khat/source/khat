@@ -1,0 +1,197 @@
+#!/bin/sh
+# KHAT / خط — isolated launcher for existing mdd and Micro RTL.
+set -eu
+
+version=1.0.1
+stage=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+KHAT_MAIN_MENU=${KHAT_UI_STAGE_SELF:-$stage/khat}
+if [ -z "${KHAT_UI_FILE:-}" ] && [ -f "$stage/khat_ui.py" ]; then
+    export KHAT_UI_FILE=$stage/khat_ui.py
+fi
+export KHAT_MAIN_MENU
+polished=$HOME/.local/opt/khat/bin/khat-nama
+if [ -x "$stage/bin/khat-nama" ]; then polished=$stage/bin/khat-nama; fi
+preferred=$HOME/.local/opt/khat/bin/mdd
+if [ -n "${KHAT_MDD:-}" ]; then
+    viewer=$KHAT_MDD
+elif [ -f "$polished" ] && [ -x "$polished" ]; then
+    viewer=$polished
+elif [ -f "$preferred" ] && [ -x "$preferred" ]; then
+    viewer=$preferred
+else
+    viewer=$HOME/.local/opt/mddog-rtl-v3/mdd
+fi
+raw=${KHAT_RAW:-$HOME/.local/bin/micro-rtl-raw}
+raw_fallback=$HOME/.local/bin/micro-rtl
+
+usage() {
+    cat <<'HELP'
+KHAT 1.0.1
+
+Browse, read, and edit text inside your terminal. Rich Markdown supports
+right-to-left Persian alongside English, with tables, links, and images.
+
+USAGE
+----------------------------------------
+  khat                       Open the main menu
+  khat gard [DIR]            Browse files (default: current folder)
+
+  khat FILE                  Read a file (rich preview for Markdown)
+  khat nama FILE             Same as khat FILE (text and static image previews)
+
+  khat negar [FILE]          Edit a file or start an untitled buffer
+  khat -n [FILE]              Short for khat negar [FILE]
+
+  khat --help                Show this help
+  khat --version             Show the installed version
+
+KEYS
+----------------------------------------
+  Ctrl+\                     Main menu (return to resume the same view or buffer)
+  Ctrl+Q                     Close the current view
+  Reader: e / Ctrl+E edit; ? help. Editor: Ctrl+S save; Ctrl+] preview; Ctrl+G help.
+
+REQUIREMENTS
+----------------------------------------
+  Tested on macOS with Apple Silicon. Ghostty is recommended for inline graphics.
+  The menu and file browser need Python 3.9+ (Apple Command Line Tools provides
+  /usr/bin/python3; set KHAT_PYTHON to use another Python executable).
+  Rich graphics depend on the terminal; other terminals use a live text view.
+  A Nerd Font is optional. The prebuilt companions need neither Cargo nor Go.
+HELP
+}
+
+fail() { printf 'khat: %s\n' "$*" >&2; exit 2; }
+require_tty() {
+    [ -t 0 ] && [ -t 1 ] || fail 'Open a terminal to launch the viewer or editor; khat --help shows usage.'
+}
+normalize() {
+    [ -n "$1" ] || fail 'The path is empty.'
+    case "$1" in
+        '~') normalized=$HOME ;;
+        '~/'*) normalized=$HOME/${1#??} ;;
+        /*|./*|../*) normalized=$1 ;;
+        *) normalized=./$1 ;;
+    esac
+}
+select_raw() {
+    if [ -f "$raw" ] && [ -x "$raw" ]; then
+        KHAT_EDITOR_BIN=$raw
+        KHAT_EDITOR_ARG=
+    elif [ -z "${KHAT_RAW:-}" ] && [ -f "$raw_fallback" ] && [ -x "$raw_fallback" ]; then
+        KHAT_EDITOR_BIN=$raw_fallback
+        KHAT_EDITOR_ARG=--raw
+    else
+        fail "خط نگار در دسترس نیست."
+    fi
+    export KHAT_EDITOR_BIN KHAT_EDITOR_ARG
+}
+editor_chrome() {
+    fallback_editor_home=$HOME/.local/opt/khat/editor
+    if [ -x "$stage/editor/micro-rtl-bin" ]; then fallback_editor_home=$stage/editor; fi
+    khat_editor_home="${KHAT_EDITOR_HOME:-$fallback_editor_home}"
+    export KHAT_EDITOR_PREVIEW=$KHAT_MAIN_MENU
+    if [ -f "$khat_editor_home/micro-rtl-bin" ] && [ -x "$khat_editor_home/micro-rtl-bin" ]; then
+        export MICRO_RTL_HOME="$khat_editor_home" KHAT_EDITOR_CHROME=1
+    fi
+}
+
+rich() {
+    require_tty
+    [ -f "$viewer" ] && [ -x "$viewer" ] || fail "خط نما در دسترس نیست."
+    select_raw
+    editor_chrome
+    export MICRO_RTL_MDD="$viewer" MDDOG_TERMINAL_BACKGROUND=1 KHAT_VIEWER_CHROME=1
+    # mdd appends its filename as a quoted shell argument. The executable is
+    # expanded inside double quotes by that shell, not interpolated as code.
+    EDITOR='"$KHAT_EDITOR_BIN" --from-preview'
+    export EDITOR
+    if [ "$#" -eq 1 ]; then
+        normalize "$1"
+        [ -e "$normalized" ] || fail "View target not found: $1"
+        exec "$viewer" "$normalized"
+    fi
+    exec "$viewer"
+}
+edit() {
+    require_tty
+    select_raw
+    editor_chrome
+    export MICRO_RTL_MDD="$viewer" KHAT_VIEWER_CHROME=1
+    if [ "$#" -eq 1 ]; then
+        normalize "$1"
+        set -- "$normalized"
+    fi
+    if [ -n "$KHAT_EDITOR_ARG" ]; then
+        exec "$KHAT_EDITOR_BIN" "$KHAT_EDITOR_ARG" "$@"
+    fi
+    exec "$KHAT_EDITOR_BIN" "$@"
+}
+ui() {
+    require_tty
+    KHAT_UI_SELF=$KHAT_MAIN_MENU
+    export KHAT_UI_SELF
+    export KHAT_UI_VIEWER="$viewer"
+    if { [ -f "$raw" ] && [ -x "$raw" ]; } || { [ -z "${KHAT_RAW:-}" ] && [ -x "$raw_fallback" ]; }; then
+        select_raw
+        editor_chrome
+        export KHAT_SYNTAX_BIN="$KHAT_EDITOR_BIN"
+    fi
+    uifile="${KHAT_UI_FILE:-$HOME/.local/opt/khat/libexec/khat_ui.py}"
+    if [ -n "${KHAT_PYTHON:-}" ]; then
+        python=$KHAT_PYTHON
+    elif [ -x /usr/bin/python3 ] && [ "$(uname -s)" = Darwin ] && /usr/bin/xcode-select -p >/dev/null 2>&1; then
+        python=/usr/bin/python3
+    else
+        python=$(command -v python3 || :)
+        [ "$python" != /usr/bin/python3 ] || [ "$(uname -s)" != Darwin ] || python=
+    fi
+    if [ -n "$python" ] && [ -f "$uifile" ] && "$python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+        exec "$python" -B "$uifile" "$@"
+    fi
+    fail "The main menu and browser require Python 3.9+. Choose an installed Python with KHAT_PYTHON or install Apple Command Line Tools."
+}
+open_file() {
+    normalize "$1"
+    [ -f "$normalized" ] || fail "View target not found: $1"
+    case "$(printf '%s' "${normalized##*/}" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in
+        *.md|*.markdown|*.mkd|*.mdown|*.mdx|*.qmd|*.livemd)
+            if [ "${KHAT_NO_GRAPHICS:-0}" != 1 ] && [ -z "${TMUX:-}" ] && [ -x "$viewer" ] &&
+                { [ "${TERM_PROGRAM:-}" = ghostty ] || [ "${TERM_PROGRAM:-}" = kitty ] ||
+                  [ -n "${KITTY_WINDOW_ID:-}" ]; }; then
+                # Old binaries cannot return from e to the existing editor.
+                if [ "${KHAT_RESUME_EDITOR:-0}" != 1 ] || [ "$viewer" = "$stage/bin/khat-nama" ]; then rich "$1"; fi
+            fi
+            ui open "$normalized"
+            ;;
+        *) ui open "$normalized" ;;
+    esac
+}
+case "$#" in
+    0)
+        if [ ! -t 0 ] || [ ! -t 1 ]; then usage; exit; fi
+        ui landing "$PWD"
+        ;;
+esac
+case "$1" in
+    --help|-h|help) [ "$#" -eq 1 ] || fail 'Too many arguments.'; usage ;;
+    --version|-V) [ "$#" -eq 1 ] || fail 'Too many arguments.'; printf 'KHAT %s\n' "$version" ;;
+    gard)
+        shift
+        [ "$#" -le 1 ] || fail 'Usage: khat gard [DIR]'
+        if [ "$#" -eq 0 ]; then ui browser "$PWD"; fi
+        normalize "$1"
+        [ -d "$normalized" ] || fail "Folder not found: $1"
+        ui browser "$normalized"
+        ;;
+    nama)
+        shift
+        [ "$#" -eq 1 ] || fail 'Usage: khat nama FILE'
+        open_file "$1"
+        ;;
+    negar|-n) shift; [ "$#" -le 1 ] || fail 'Usage: khat negar [FILE]'; edit "$@" ;;
+    view|edit|--view|--edit|--new) fail 'Use khat gard to browse, khat nama FILE to read, or khat negar (-n) to edit.' ;;
+    --) shift; [ "$#" -eq 1 ] || fail 'Usage: khat -- FILE'; open_file "$1" ;;
+    -*) fail "Unknown option: $1 (use -- before a file name that begins with -)" ;;
+    *) [ "$#" -eq 1 ] || fail 'Too many arguments.'; open_file "$1" ;;
+esac

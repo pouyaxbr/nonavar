@@ -1,0 +1,233 @@
+diff --git a/tscreen.go b/tscreen.go
+index f5849f2..6a0c0fa 100644
+--- a/tscreen.go
++++ b/tscreen.go
+@@ -196,6 +196,12 @@ func (t *tScreen) Init() error {
+ 	}
+ 
+ 	t.TPuts(ti.EnterCA)
++	if khatChrome() {
++		t.TPuts("\x1b[6 q") // steady thin bar, using the terminal's cursor color
++	}
++	if khatExtKeys() {
++		t.TPuts("\x1b[>5u") // disambiguate keys and report alternate/base-layout keys
++	}
+ 	t.TPuts(ti.HideCursor)
+ 	t.TPuts(ti.EnableAcs)
+ 	t.TPuts(ti.Clear)
+@@ -505,6 +511,10 @@ func (t *tScreen) prepareKeys() {
+ 	}
+ 
+ 	t.prepareXtermModifiers()
++	if khatChrome() {
++		t.prepareKeyMod(KeyLeft, ModAlt, "\x1b[1;3D")
++		t.prepareKeyMod(KeyRight, ModAlt, "\x1b[1;3C")
++	}
+ 
+ outer:
+ 	// Add key mappings for control keys.
+@@ -545,6 +555,12 @@ func (t *tScreen) finish() {
+ 	t.TPuts(ti.ShowCursor)
+ 	t.TPuts(ti.AttrOff)
+ 	t.TPuts(ti.Clear)
++	if khatExtKeys() {
++		t.TPuts("\x1b[<u")
++	}
++	if khatChrome() {
++		t.TPuts("\x1b[0 q")
++	}
+ 	t.TPuts(ti.ExitCA)
+ 	t.TPuts(ti.ExitKeypad)
+ 	t.TPuts(ti.TParm(ti.MouseMode, 0))
+@@ -1546,6 +1562,14 @@ func (t *tScreen) collectEventsFromInput(buf *bytes.Buffer, expire bool) []Event
+ 			partials++
+ 		}
+ 
++		if khatChrome() {
++			if part, comp := t.parseKhatCSIu(buf, &res); comp {
++				continue
++			} else if part {
++				partials++
++			}
++		}
++
+ 		if part, comp := t.parseFunctionKey(buf, &res); comp {
+ 			continue
+ 		} else if part {
+diff --git a/khat_keys.go b/khat_keys.go
+new file mode 100644
+index 0000000..7ac34e9
+--- /dev/null
++++ b/khat_keys.go
+@@ -0,0 +1,132 @@
++package tcell
++
++import (
++	"bytes"
++	"os"
++	"strconv"
++	"strings"
++	"unicode/utf8"
++)
++
++func khatChrome() bool { return os.Getenv("KHAT_EDITOR_CHROME") == "1" }
++func khatExtKeys() bool {
++	if !khatChrome() || os.Getenv("TMUX") != "" || os.Getenv("KHAT_LEGACY_KEYS") == "1" {
++		return false
++	}
++	switch strings.ToLower(os.Getenv("TERM_PROGRAM")) {
++	case "ghostty", "kitty":
++		return true
++	}
++	return strings.HasPrefix(os.Getenv("TERM"), "xterm-kitty")
++}
++
++// CSI-u supplies the PC-101 base key even on a Persian layout. Preserve all
++// layout glyphs when typing; use the base key only while Ctrl is held.
++func (t *tScreen) parseKhatCSIu(buf *bytes.Buffer, events *[]Event) (bool, bool) {
++	b := buf.Bytes()
++	if !bytes.HasPrefix(b, []byte("\x1b[")) {
++		return false, false
++	}
++	for i, ch := range b[2:] {
++		if i >= 48 {
++			return false, false
++		}
++		if ch == 'u' {
++			f := strings.Split(string(b[2:2+i]), ";")
++			keys := strings.Split(f[0], ":")
++			code, err := strconv.Atoi(keys[0])
++			if err != nil || code <= 0 || !utf8.ValidRune(rune(code)) {
++				return false, false
++			}
++			mask, event := 0, 1
++			if len(f) > 1 {
++				params := strings.Split(f[1], ":")
++				if v, err := strconv.Atoi(params[0]); err == nil && v > 0 && v <= 256 {
++					mask = v - 1
++				}
++				if len(params) > 1 {
++					event, _ = strconv.Atoi(params[1])
++				}
++			}
++			buf.Next(i + 3)
++			t.escbuf.Reset()
++			t.escaped = false
++			if event == 3 {
++				return true, true
++			}
++			key, r, mods := KeyRune, rune(code), ModNone
++			if mask&1 != 0 {
++				mods |= ModShift
++			}
++			if mask&2 != 0 {
++				mods |= ModAlt
++			}
++			if mask&4 != 0 {
++				mods |= ModCtrl
++			}
++			if mask&8 != 0 || mask&32 != 0 {
++				mods |= ModMeta
++			}
++			if mods&ModCtrl != 0 {
++				if len(keys) > 2 {
++					if v, err := strconv.Atoi(keys[2]); err == nil && v > 0 && v < 128 {
++						r = rune(v)
++					}
++				}
++				// Fallback for com.apple.keylayout.Persian; reporting the
++				// actual key is required for other layouts with collisions.
++				if v, ok := map[rune]rune{
++					'س': 's', 'ل': 'g', 'ض': 'q', 'چ': ']', 'ذ': 'c', 'د': 'v',
++					'ط': 'x', 'ظ': 'z', 'غ': 'y', 'ب': 'f', 'ف': 't', 'ث': 'e', 'خ': 'o',
++					'ا': 'h', 'ت': 'j', 'ن': 'k', 'ر': 'n', 'ی': 'd',
++				}[r]; ok {
++					r = v
++				}
++				if r >= 128 && !(code >= 57350 && code <= 57353) {
++					// Don't accidentally insert an unmapped Ctrl chord into text.
++					return true, true
++				}
++				switch {
++				case r >= 'a' && r <= 'z':
++					r -= 'a' - 1
++				case r >= 'A' && r <= 'Z':
++					r -= 'A' - 1
++				case r == ']':
++					r = 29
++				case r == '\\':
++					r = 28
++				case r == ' ':
++					r = 0
++				}
++			} else if mods&ModShift != 0 && len(keys) > 1 {
++				if v, err := strconv.Atoi(keys[1]); err == nil && v > 0 && utf8.ValidRune(rune(v)) {
++					r = rune(v)
++				}
++			}
++			switch code {
++			case 27:
++				key, r = KeyEsc, 27
++			case 13:
++				key, r = KeyEnter, 13
++			case 9:
++				key, r = KeyTab, 9
++			case 127:
++				key, r = KeyBackspace2, 127
++			case 57350:
++				key, r = KeyLeft, 0
++			case 57351:
++				key, r = KeyRight, 0
++			case 57352:
++				key, r = KeyUp, 0
++			case 57353:
++				key, r = KeyDown, 0
++			}
++			*events = append(*events, NewEventKey(key, r, mods, string(b[:i+3])))
++			return true, true
++		}
++		if !(ch >= '0' && ch <= '9' || ch == ';' || ch == ':') {
++			return false, false
++		}
++	}
++	return true, false
++}
+diff --git a/khat_keys_test.go b/khat_keys_test.go
+new file mode 100644
+index 0000000..07c11b9
+--- /dev/null
++++ b/khat_keys_test.go
+@@ -0,0 +1,33 @@
++package tcell
++
++import (
++	"bytes"
++	"testing"
++)
++
++func TestKhatCSIu(t *testing.T) {
++	for _, tc := range []struct {
++		seq  string
++		key  Key
++		rune rune
++		mods ModMask
++	}{
++		{"\x1b[1587::115;5u", KeyCtrlS, 19, ModCtrl},
++		{"\x1b[1587;5u", KeyCtrlS, 19, ModCtrl},
++		{"\x1b[1670;5u", KeyCtrlRightSq, 29, ModCtrl},
++		{"\x1b[1586::99;5u", KeyCtrlC, 3, ModCtrl},
++		{"\x1b[1587u", KeyRune, 'س', ModNone},
++		{"\x1b[57350;3u", KeyLeft, 0, ModAlt},
++	} {
++		s := tScreen{escbuf: new(bytes.Buffer)}
++		var events []Event
++		prefix, complete := s.parseKhatCSIu(bytes.NewBufferString(tc.seq), &events)
++		if !prefix || !complete || len(events) != 1 {
++			t.Fatalf("%q missing event", tc.seq)
++		}
++		e := events[0].(*EventKey)
++		if e.Key() != tc.key || e.Rune() != tc.rune || e.Modifiers() != tc.mods {
++			t.Fatalf("%q got (%v, %v, %v) wanted (%v, %v, %v)", tc.seq, e.Key(), e.Rune(), e.Modifiers(), tc.key, tc.rune, tc.mods)
++		}
++	}
++}

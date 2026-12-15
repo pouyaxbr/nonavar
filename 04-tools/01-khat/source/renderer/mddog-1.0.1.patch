@@ -1,0 +1,1561 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 42afe0f..f0d84c9 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -892,6 +892,7 @@ dependencies = [
+  "tree-sitter-ruby",
+  "tree-sitter-rust",
+  "tree-sitter-typescript",
++ "unicode-bidi",
+  "unicode-segmentation",
+  "unicode-width",
+  "ureq",
+diff --git a/Cargo.toml b/Cargo.toml
+index 3c4905f..e1ed6ed 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -29,7 +29,9 @@ tree-sitter-python = "0.25.0"
+ tree-sitter-ruby = "0.23.1"
+ tree-sitter-rust = "0.24.2"
+ tree-sitter-typescript = "0.23.2"
++unicode-bidi = "0.3.18"
+ unicode-width = "0.2"
++unicode-segmentation = "1"
+ libc = "0.2"
+ signal-hook = "0.4.5"
+ serde = { version = "1.0.229", features = ["derive"] }
+@@ -58,7 +60,6 @@ cosmic-text = "0.19"
+ resvg = { version = "0.49", default-features = false, features = ["system-fonts"] }
+ swash = "0.2"
+ tiny-skia = "0.12"
+-unicode-segmentation = "1"
+ ureq = { version = "=3.5.0", default-features = false, features = ["rustls", "platform-verifier"] }
+ 
+ [target.'cfg(target_env = "musl")'.dependencies]
+diff --git a/src/main.rs b/src/main.rs
+index 91795b3..7611f9d 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -27,6 +27,24 @@ In the viewer, press ? to list the keys.
+ ";
+ 
+ fn main() {
++    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--khat-svg")) {
++        let out = std::env::args_os().nth(2).unwrap_or_else(|| usage("--khat-svg needs a PNG output path"));
++        if std::env::args_os().len() != 3 { usage("--khat-svg reads SVG only from stdin"); }
++        let mut data = Vec::new();
++        if std::io::stdin().take(524_289).read_to_end(&mut data).is_err() || data.len() > 524_288 {
++            fail("SVG input exceeds preview budget");
++        }
++        let tree = render::svg::svg_tree(&data).unwrap_or_else(|| fail("SVG preview unavailable"));
++        let size = tree.size();
++        let scale = (960.0_f32 / size.width().max(size.height())).min(2.0);
++        let width = (size.width() * scale).ceil().max(1.0) as u32;
++        let height = (size.height() * scale).ceil().max(1.0) as u32;
++        let mut pixmap = resvg::tiny_skia::Pixmap::new(width,height).unwrap_or_else(|| fail("SVG preview size invalid"));
++        let transform = resvg::tiny_skia::Transform::from_scale(width as f32 / size.width(), height as f32 / size.height());
++        resvg::render(&tree,transform,&mut pixmap.as_mut());
++        pixmap.save_png(out).unwrap_or_else(|_| fail("couldn't write SVG preview PNG"));
++        return;
++    }
+     resume::take_token();
+     resume::set_program(std::env::args_os().next().as_deref());
+     trace::start();
+@@ -66,7 +84,12 @@ fn main() {
+                 return;
+             }
+             "-V" | "--version" if options => {
+-                println!("mdd {}", env!("CARGO_PKG_VERSION"));
++                let khat = std::env::args_os().next().and_then(|p| Path::new(&p).file_name().map(|n| n == "khat-nama")).unwrap_or(false);
++                if khat {
++                    println!("KHAT viewer 1.0.1 (mdd {})", env!("CARGO_PKG_VERSION"));
++                } else {
++                    println!("mdd {}", env!("CARGO_PKG_VERSION"));
++                }
+                 return;
+             }
+             "--" if options => options = false,
+diff --git a/src/render/engine.rs b/src/render/engine.rs
+index b3e8dc2..ce4a2bc 100644
+--- a/src/render/engine.rs
++++ b/src/render/engine.rs
+@@ -317,6 +317,17 @@ impl Engine {
+         let State { fonts, page, th, ov, .. } = &mut *st;
+         let cx = Ctx { page, th, scale: s, ov, smooth: self.smooth, display_p3: self.display_p3.get(), buttons: !self.still.get() };
+         raster::render_into(fonts, &cx, top, height, width, &items, scale / self.scale.get(), dst);
++        // The canvas writes premultiplied RGBA. PNG and Kitty expect straight alpha.
++        if crate::theme::terminal_background() {
++            for pixel in dst.chunks_exact_mut(4) {
++                let a = u32::from(pixel[3]);
++                if a != 0 && a != 255 {
++                    for channel in &mut pixel[..3] {
++                        *channel = ((u32::from(*channel) * 255 + a / 2) / a).min(255) as u8;
++                    }
++                }
++            }
++        }
+         Some(Snapshot { width, height, rgba })
+     }
+ 
+diff --git a/src/render/layout.rs b/src/render/layout.rs
+index 54cae0e..1eb7d7c 100644
+--- a/src/render/layout.rs
++++ b/src/render/layout.rs
+@@ -10,6 +10,7 @@ use crate::render::text::{BOLD, FontKey, Fonts, ITALIC, MONO, SEMIBOLD, TABULAR,
+ use crate::render::theme::{Look, Rgb, Theme, mix};
+ use std::collections::HashSet;
+ use std::rc::Rc;
++use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
+ 
+ pub struct Opts {
+     /// Page width in device pixels.
+@@ -72,6 +73,77 @@ struct Atom {
+     down: f32,
+ }
+ 
++/// Compute direction once for the block, not separately for each wrapped line.
++fn block_direction(atoms: &[Atom]) -> Option<Level> {
++    let mut rtl = false;
++    let mut first = None;
++    for atom in atoms {
++        if let AtomKind::Word(s) = &atom.k {
++            if atom.f.style & MONO != 0 {
++                continue;
++            }
++            for c in s.chars() {
++                let class = bidi_class(c);
++                if matches!(class, BidiClass::R | BidiClass::AL) {
++                    rtl = true;
++                    first.get_or_insert(Level::rtl());
++                } else if class == BidiClass::L {
++                    first.get_or_insert(Level::ltr());
++                }
++            }
++        }
++    }
++    if rtl { first } else { None }
++}
++
++fn inline_direction(inlines: &[Inline]) -> Option<Level> {
++    inlines.iter().find_map(|inline| match inline {
++        Inline::Text(text, mark) if !mark.code && !mark.kbd => text.chars().find_map(|c| match bidi_class(c) {
++            BidiClass::R | BidiClass::AL => Some(Level::rtl()),
++            BidiClass::L => Some(Level::ltr()),
++            _ => None,
++        }),
++        Inline::Ruby { base, .. } => inline_direction(base),
++        _ => None,
++    })
++}
++
++fn list_direction(blocks: &[Block]) -> Option<Level> {
++    blocks.iter().find_map(|block| match block {
++        Block::Para(inlines, _) | Block::Text(inlines, _) | Block::Heading(_, inlines, _, _) => inline_direction(inlines),
++        Block::Align(_, bs) | Block::Quote(bs) => list_direction(bs),
++        _ => None,
++    })
++}
++
++fn table_direction(head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>]) -> Option<Level> {
++    head.iter().chain(rows.iter().flatten()).find_map(|cell| inline_direction(cell))
++}
++
++fn visual_column(rtl: bool, cum: &[f32], c: usize) -> f32 {
++    if rtl { cum[cum.len() - 1] - cum[c + 1] } else { cum[c] }
++}
++
++fn visual_order(atoms: &[Atom], direction: Level) -> Vec<usize> {
++    let mut text = String::new();
++    let starts: Vec<usize> = atoms.iter().map(|atom| {
++        let start = text.len();
++        match &atom.k {
++            AtomKind::Word(s) if atom.f.style & MONO == 0 => text.push_str(s),
++            // Inline code is kept together and its tokens are treated as LTR.
++            AtomKind::Word(_) => text.push('A'),
++            AtomKind::Space => text.push(' '),
++            _ => text.push('\u{fffc}'),
++        }
++        start
++    }).collect();
++    let bidi = BidiInfo::new(&text, Some(direction));
++    let Some(para) = bidi.paragraphs.first() else { return (0..atoms.len()).collect() };
++    let levels: Vec<Level> = starts.iter().map(|&i| bidi.levels[i]).collect();
++    debug_assert_eq!(para.level, direction);
++    BidiInfo::reorder_visual(&levels)
++}
++
+ pub struct Layouter<'a> {
+     pub fonts: &'a mut Fonts,
+     pub th: &'a Theme,
+@@ -569,6 +641,7 @@ impl<'a> Layouter<'a> {
+         let depth = self.list_depth;
+         let n0 = start.unwrap_or(1);
+         let ly0 = *y;
++        let list_rtl = items.iter().find_map(|item| list_direction(&item.blocks)).is_some_and(|d| d.is_rtl());
+         // widest ordinal decides nothing: GitHub uses fixed 2em padding
+         for (i, it) in items.iter().enumerate() {
+             if i > 0 {
+@@ -580,14 +653,18 @@ impl<'a> Layouter<'a> {
+             let (asc, desc) = self.fonts.ascent_descent(FontKey::new(tc.size, 0));
+             let lh = tc.size * tc.lh;
+             let base = y0 + (lh - (asc + desc)) / 2.0 + asc;
+-            let cx = x + ind;
++            let rtl = list_direction(&it.blocks).map_or(list_rtl, |d| d.is_rtl());
++            let cx = if rtl { x } else { x + ind };
++            // Mirror each marker box within the full item width; its contents stay upright.
++            let marker_x = |left: f32, width: f32| if rtl { x + w - (left - x) - width } else { left };
++            let old_cx = x + ind;
+             self.mark(it.line);
+             match (it.task, start) {
+                 (Some(c), _) => match th.checkbox {
+                     // Obsidian's box: 16 px, a faint border, 24 px left of the text and 0.3 em down. A done one is
+                     // filled, with a check mark in the page color.
+                     Some(fill) => {
+-                        let (bs, bx, by) = (16.0 * s, cx - 24.0 * s, y0 + 0.3 * tc.size);
++                        let (bs, bx, by) = (16.0 * s, marker_x(old_cx - 24.0 * s, 16.0 * s), y0 + 0.3 * tc.size);
+                         let (fill, border) = if c { (0xff000000 | fill, fill) } else { (0, th.list_marker) };
+                         self.push(bx, by, bs, bs, Kind::Rect { fill, stroke: Some((s, 0xff000000 | border)), radius: 4.0 * s });
+                         if c {
+@@ -597,7 +674,7 @@ impl<'a> Layouter<'a> {
+                     None => {
+                         // GitHub's disabled checkbox: 13 px, gray, set 1.4em left of the text's 2em indent.
+                         let bs = 13.0 * s;
+-                        let bx = x + 9.6 * s;
++                        let bx = marker_x(x + 9.6 * s, bs);
+                         let by = y0 + (lh - bs) / 2.0 + s;
+                         let [border, fill, tick] = th.task_box[usize::from(c)];
+                         self.push(bx, by, bs, bs, Kind::Rect { fill: 0xff000000 | fill, stroke: Some((s, 0xff000000 | border)), radius: 2.0 * s });
+@@ -617,28 +694,28 @@ impl<'a> Layouter<'a> {
+                     let f = FontKey::new(tc.size, if th.tabular_numbers { TABULAR } else { 0 });
+                     let lw = self.fonts.measure(f, &label);
+                     let gap = self.fonts.measure(f, " ");
+-                    self.push(cx - gap - lw, base - asc, lw, asc + desc, Kind::Text { s: label, f, color: th.list_marker, under: false, strike: false, asc, tx: NO_TEXT });
++                    self.push(marker_x(old_cx - gap - lw, lw), base - asc, lw, asc + desc, Kind::Text { s: label, f, color: th.list_marker, under: false, strike: false, asc, tx: NO_TEXT });
+                 }
+                 (None, None) if th.flat_lists => {
+                     // Obsidian's bullet: a 0.3 em dot at every depth, 0.95 em left of the text, on the line's middle.
+                     let r = 0.15 * tc.size;
+-                    let (bxc, byc) = (cx - 0.8 * tc.size, y0 + lh / 2.0);
+-                    self.push(bxc - r, byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: 0xff000000 | th.list_marker, stroke: None, radius: r });
++                    let (bxc, byc) = (old_cx - 0.8 * tc.size, y0 + lh / 2.0);
++                    self.push(marker_x(bxc - r, 2.0 * r), byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: 0xff000000 | th.list_marker, stroke: None, radius: r });
+                 }
+                 (None, None) => {
+                     let r = 2.8 * s;
+-                    let bxc = cx - 14.0 * s;
++                    let bxc = old_cx - 14.0 * s;
+                     let byc = base - 0.33 * tc.size;
+                     let c = 0xff000000 | th.list_marker;
+                     match (depth - 1).min(2) {
+                         0 => {
+-                            self.push(bxc - r, byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: c, stroke: None, radius: r });
++                            self.push(marker_x(bxc - r, 2.0 * r), byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: c, stroke: None, radius: r });
+                         }
+                         1 => {
+-                            self.push(bxc - r, byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: 0, stroke: Some((1.0 * s, c)), radius: r });
++                            self.push(marker_x(bxc - r, 2.0 * r), byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: 0, stroke: Some((1.0 * s, c)), radius: r });
+                         }
+                         _ => {
+-                            self.push(bxc - r, byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: c, stroke: None, radius: 0.0 });
++                            self.push(marker_x(bxc - r, 2.0 * r), byc - r, 2.0 * r, 2.0 * r, Kind::Rect { fill: c, stroke: None, radius: 0.0 });
+                         }
+                     }
+                 }
+@@ -660,7 +737,8 @@ impl<'a> Layouter<'a> {
+         }
+         // Obsidian's guide: a line down a nested list, under the bullet of the item that holds it.
+         if let Some(c) = th.list_guide.filter(|_| depth > 1) {
+-            self.rect(x - 0.85 * self.fsize * s, ly0, s.max(1.0), *y - ly0, c, 0.0);
++            let gx = if list_rtl { x + w + 0.85 * self.fsize * s - s.max(1.0) } else { x - 0.85 * self.fsize * s };
++            self.rect(gx, ly0, s.max(1.0), *y - ly0, c, 0.0);
+         }
+         self.list_depth -= 1;
+     }
+@@ -864,6 +942,7 @@ impl<'a> Layouter<'a> {
+         if ncol == 0 {
+             return;
+         }
++        let rtl = table_direction(head, rows).is_some_and(|d| d.is_rtl());
+         let [pady, padx] = self.th.table_padding.map(|v| v * s);
+         let mut tcn = self.base_tc();
+         tcn.align = Align::Left;
+@@ -916,6 +995,9 @@ impl<'a> Layouter<'a> {
+             .collect();
+         let tw: f32 = cum[ncol] + bw;
+         let scroll = tw > w + 0.5 * s;
++        // Fit a compact RTL table against the right margin; keep a wide table's
++        // existing clipping and horizontal-scroll coordinate system.
++        let x = if rtl && !scroll { x + (w - tw).max(0.0) } else { x };
+         let y0 = *y;
+         let old_clip = self.clip;
+         let hs_idx = self.page.hscroll.len();
+@@ -942,7 +1024,7 @@ impl<'a> Layouter<'a> {
+                 t2.align = aligns.get(c).copied().flatten().unwrap_or(if hdr && self.th.look == Look::Github { Align::Center } else { Align::Left });
+                 self.pend_space = false;
+                 let (items, links, anchors, numbers) = (self.page.items.len(), self.page.links.len(), self.fresh_anchors.len(), self.page.numbers.len());
+-                self.inlines(cell, x + cum[c] + padx, cw - bw - 2.0 * padx, &mut ty, &t2);
++                self.inlines(cell, x + visual_column(rtl, &cum, c) + padx, cw - bw - 2.0 * padx, &mut ty, &t2);
+                 self.page.text.push(if c + 1 < ncol { '\t' } else { '\n' });
+                 laid.push((items, links, anchors, numbers, ty - ty0));
+             }
+@@ -970,7 +1052,7 @@ impl<'a> Layouter<'a> {
+         let cy = snap(y0 + top);
+         self.rect(x, cy, tw, line, bc, 0.0);
+         for &c in &cum {
+-            self.rect(snap(x + c), snap(y0), line, cy + line - snap(y0), bc, 0.0);
++            self.rect(snap(x + if rtl { cum[ncol] - c } else { c }), snap(y0), line, cy + line - snap(y0), bc, 0.0);
+         }
+         let cy = cy + bw;
+         self.clip = old_clip;
+@@ -1271,6 +1353,7 @@ impl<'a> Layouter<'a> {
+     }
+ 
+     fn flow(&mut self, atoms: Vec<Atom>, x: f32, w: f32, y: &mut f32, tc: &TextStyle) {
++        let direction = block_direction(&atoms);
+         let mut line: Vec<Atom> = vec![];
+         let mut lw = 0f32;
+         let mut brk: Option<usize> = None; // break after this index
+@@ -1279,7 +1362,7 @@ impl<'a> Layouter<'a> {
+         while let Some(a) = queue.pop_front() {
+             match a.k {
+                 AtomKind::Hard => {
+-                    self.emit_line(&mut line, x, w, y, tc, true);
++                    self.emit_line(&mut line, x, w, y, tc, direction, true);
+                     any_line = true;
+                     lw = 0.0;
+                     brk = None;
+@@ -1302,7 +1385,7 @@ impl<'a> Layouter<'a> {
+             if lw + a.w > w + 0.01 && !line.is_empty() {
+                 if let Some(b) = brk {
+                     let tail: Vec<Atom> = line.split_off(b);
+-                    self.emit_line(&mut line, x, w, y, tc, false);
++                    self.emit_line(&mut line, x, w, y, tc, direction, false);
+                     any_line = true;
+                     line = tail;
+                     lw = line.iter().map(|a| a.w).sum();
+@@ -1310,7 +1393,7 @@ impl<'a> Layouter<'a> {
+                     queue.push_front(a);
+                     continue;
+                 } else if lw + a.w > w && matches!(a.k, AtomKind::Img(_)) {
+-                    self.emit_line(&mut line, x, w, y, tc, false);
++                    self.emit_line(&mut line, x, w, y, tc, direction, false);
+                     any_line = true;
+                     line = vec![];
+                     lw = 0.0;
+@@ -1350,7 +1433,7 @@ impl<'a> Layouter<'a> {
+                     r.w = rw;
+                     r.ox = 0.0;
+                     line.push(h);
+-                    self.emit_line(&mut line, x, w, y, tc, false);
++                    self.emit_line(&mut line, x, w, y, tc, direction, false);
+                     self.pend_space = false;
+                     any_line = true;
+                     queue.push_front(r);
+@@ -1363,12 +1446,12 @@ impl<'a> Layouter<'a> {
+             line.push(a);
+         }
+         if !line.is_empty() || !any_line {
+-            self.emit_line(&mut line, x, w, y, tc, false);
++            self.emit_line(&mut line, x, w, y, tc, direction, false);
+         }
+     }
+ 
+     #[allow(clippy::too_many_arguments)]
+-    fn emit_line(&mut self, line: &mut Vec<Atom>, x: f32, w: f32, y: &mut f32, tc: &TextStyle, hard: bool) {
++    fn emit_line(&mut self, line: &mut Vec<Atom>, x: f32, w: f32, y: &mut f32, tc: &TextStyle, direction: Option<Level>, hard: bool) {
+         while matches!(line.last().map(|a| &a.k), Some(AtomKind::Space)) {
+             line.pop();
+         }
+@@ -1388,6 +1471,7 @@ impl<'a> Layouter<'a> {
+         let mut cx = match tc.align {
+             Align::Center => x + ((w - width) / 2.0).max(0.0),
+             Align::Right => x + (w - width).max(0.0),
++            Align::Left if direction.is_some_and(|level| level.is_rtl()) => x + (w - width).max(0.0),
+             Align::Left => x,
+         };
+         let base = *y + up;
+@@ -1395,7 +1479,23 @@ impl<'a> Layouter<'a> {
+         self.take(if up + down > 2.0 * lh { *y + asc + half } else { base });
+         let mut bg_run: Option<(Bg, f32, f32, FontKey, usize)> = None;
+         let mut link_run: Option<(u32, f32, f32)> = None;
+-        for (i, a) in line.iter().enumerate() {
++        // Save logical reading order for search/copy, then draw in visual order.
++        let order = direction.map(|level| visual_order(line, level));
++        let logical: Vec<usize> = if order.is_some() {
++            line.iter().map(|atom| match &atom.k {
++                AtomKind::Word(word) => self.note_text(word),
++                AtomKind::Space => { self.pend_space = true; NO_TEXT },
++                _ => NO_TEXT,
++            }).collect()
++        } else {
++            Vec::new()
++        };
++        let indices: Box<dyn Iterator<Item = usize>> = match order {
++            Some(order) => Box::new(order.into_iter()),
++            None => Box::new(0..line.len()),
++        };
++        for i in indices {
++            let a = &line[i];
+             let x0 = cx;
+             match (&mut bg_run, a.bg) {
+                 (Some((k, _, e, _, _)), b) if *k == b && b != Bg::None => *e = x0 + a.w,
+@@ -1432,12 +1532,12 @@ impl<'a> Layouter<'a> {
+                         }
+                     }
+                     let (fa, fd) = self.fonts.ascent_descent(a.f);
+-                    let tx = self.note_text(t);
++                    let tx = if logical.is_empty() { self.note_text(t) } else { logical[i] };
+                     let tw = a.w - a.ox - a.bg.side_pad(self.th).filter(|_| is_last_word(line, i)).map_or(0.0, |em| a.f.px() * em);
+                     self.push(x0 + a.ox, base + a.shift - fa, tw, fa + fd, Kind::Text { s: t.clone(), f: a.f, color: a.color, under: a.under, strike: a.strike, asc: fa, tx });
+                 }
+                 AtomKind::Space => {
+-                    self.pend_space = true;
++                    if logical.is_empty() { self.pend_space = true; }
+                     // An underline or strike carries across a space between two words that have it.
+                     if let Some(next) = line.get(i + 1).filter(|b| i > 0 && matches!(b.k, AtomKind::Word(_))) {
+                         let (under, strike, th) = a.f.lines();
+@@ -1626,3 +1726,86 @@ mod tests {
+         assert_eq!(["https://a.b", "HTTP://a.b", "mailto:x@y.z", "http-notes.md", "#top", "notes.md", "ftp://a.b"].map(super::external), [true, true, true, false, false, false, false]);
+     }
+ }
++
++#[cfg(test)]
++mod bidi_tests {
++    use super::*;
++
++    fn atoms(input: &[&str]) -> Vec<Atom> {
++        input.iter().map(|word| Atom {
++            k: if *word == " " { AtomKind::Space } else { AtomKind::Word((*word).to_string()) },
++            f: FontKey::new(16., 0),
++            w: 1., color: 0, under: false, strike: false, link: 0, bg: Bg::None,
++            ox: 0., shift: 0., cjk: false, up: 0., down: 0.,
++        }).collect()
++    }
++
++    #[test]
++    fn persian_title_is_positioned_from_right_to_left() {
++        let input = ["ترب", " ", "بیوتی", " ", "و", " ", "میکسین", " ", "نوبت‌دهی"];
++        let atoms = atoms(&input);
++        let direction = block_direction(&atoms).unwrap();
++        assert!(direction.is_rtl());
++        assert_eq!(visual_order(&atoms, direction), (0..input.len()).rev().collect::<Vec<_>>());
++    }
++
++    #[test]
++    fn english_phrase_and_number_keep_their_order_in_persian() {
++        let atoms = atoms(&["نسخه", " ", "AI", " ", "Product", " ", "123", " ", "آماده"]);
++        let direction = block_direction(&atoms).unwrap();
++        let order = visual_order(&atoms, direction);
++        assert!(order.iter().position(|&i| i == 2) < order.iter().position(|&i| i == 4));
++        assert!(order.iter().position(|&i| i == 4) < order.iter().position(|&i| i == 6));
++        assert_eq!((order[0], *order.last().unwrap()), (8, 0));
++    }
++
++    fn page_for(src: &str) -> Page {
++        let th = Theme::new(crate::theme::builtin("github-dark").unwrap());
++        let opts = Opts { width: 800.0, scale: 1.0, max_width: 800.0, wrap_code: false, toggled: HashSet::new(), gutter: false, line_shift: 0 };
++        layout(&mut Fonts::new(), &th, &opts, &crate::render::doc::parse(src), &mut Images::new(".".into()))
++    }
++
++    fn word_x(page: &Page, text: &str) -> f32 {
++        page.items.iter().find_map(|item| match &item.k {
++            Kind::Text { s, .. } if s == text => Some(item.x),
++            _ => None,
++        }).unwrap()
++    }
++
++    #[test]
++    fn tables_mirror_persian_columns_but_keep_source_and_link_order() {
++        let page = page_for("| بخش | نام |\n| --- | --- |\n| [رزرو](https://example.com) | میکسین |");
++        assert!(word_x(&page, "بخش") > word_x(&page, "نام"));
++        assert!(word_x(&page, "رزرو") > word_x(&page, "میکسین"));
++        assert!(page.text.iter().collect::<String>().contains("بخش\tنام"));
++        assert!(page.text.iter().collect::<String>().contains("رزرو\tمیکسین"));
++        assert!(page.links.first().unwrap().x > word_x(&page, "میکسین"));
++        let page = page_for("| Name | Details |\n| --- | --- |\n| Mixin | Booking |");
++        assert!(word_x(&page, "Name") < word_x(&page, "Details"));
++    }
++
++    #[test]
++    fn persian_list_marks_follow_right_indent_and_english_list_stays_left() {
++        let page = page_for("- فارسی\n  - زیرمورد\n\n- English");
++        let marks: Vec<f32> = page.items.iter().filter_map(|item| match item.k {
++            Kind::Rect { radius, .. } if radius > 0.0 && item.w == item.h => Some(item.x),
++            _ => None,
++        }).collect();
++        assert_eq!(marks.len(), 3);
++        assert!(marks[0] > word_x(&page, "فارسی") && marks[1] > word_x(&page, "زیرمورد"));
++        assert!(marks[0] > marks[1]);
++        assert!(marks[2] < word_x(&page, "English"));
++
++        let ordered = page_for("1. فارسی\n2. بعدی");
++        assert!(word_x(&ordered, "1.") > word_x(&ordered, "فارسی"));
++
++        let tasks = page_for("- [x] فارسی");
++        assert!(tasks.items.iter().any(|item| matches!(item.k, Kind::Rect { radius, .. } if radius > 0.0)
++            && item.x > word_x(&tasks, "فارسی")));
++    }
++
++    #[test]
++    fn ascii_prose_stays_on_the_existing_path() {
++        assert!(block_direction(&atoms(&["English", " ", "123"])).is_none());
++    }
++}
+diff --git a/src/render/raster.rs b/src/render/raster.rs
+index 919802d..4365bba 100644
+--- a/src/render/raster.rs
++++ b/src/render/raster.rs
+@@ -100,9 +100,15 @@ pub fn render_into(fonts: &mut Fonts, cx: &Ctx, top: f32, h: usize, w: usize, it
+     if w == 0 || h == 0 {
+         return;
+     }
+-    let ctx = &mut Canvas::new(out, w, h, z, top, cx.smooth, cx.display_p3);
+-    ctx.fill_color(cx.th.bg, 1.0);
+-    ctx.fill_rect(0.0, top as f64, w as f64 / z, h as f64 / z);
++    let transparent = crate::theme::terminal_background();
++    if transparent {
++        out.fill(0);
++    }
++    let ctx = &mut Canvas::new(out, w, h, z, top, cx.smooth && !transparent, cx.display_p3);
++    if !transparent {
++        ctx.fill_color(cx.th.bg, 1.0);
++        ctx.fill_rect(0.0, top as f64, w as f64 / z, h as f64 / z);
++    }
+     let page = cx.page;
+     let s = cx.scale as f64;
+     for &i in items {
+diff --git a/src/term/mod.rs b/src/term/mod.rs
+index 0824047..3e22c34 100644
+--- a/src/term/mod.rs
++++ b/src/term/mod.rs
+@@ -1,3 +1,4 @@
++pub mod bidi;
+ pub mod kitty;
+ pub mod screen;
+ 
+@@ -654,6 +655,7 @@ fn csi_u(params: &str) -> Option<Key> {
+     let mods = fields.next().map_or(Some(1), |m| m.parse::<u32>().ok())?.saturating_sub(1) & !(64 | 128);
+     match (mods, char::from_u32(code)?) {
+         (8, 'c') => Some(Key::Copy),
++        (4, '\\') => Some(Key::Ctrl('\\')),
+         (4 | 5, c @ 'a'..='z') => Some(control(c as u8 - b'a' + 1)),
+         (0, '\x1b') | (4 | 5, '[') => Some(Key::Esc),
+         // Kitty sends these as legacy bytes, but a terminal may not.
+@@ -810,6 +812,7 @@ pub fn parse_input(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Input> {
+         }
+         match c {
+             0x01..=0x1a | 0x7f => keys.push(Input::Key(control(c))),
++            0x1c => keys.push(Input::Key(Key::Ctrl('\\'))),
+             _ => {
+                 let len = match c {
+                     0xc0..=0xdf => 2,
+diff --git a/src/theme.rs b/src/theme.rs
+index 52b2237..b843556 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -40,6 +40,12 @@ pub struct Palette {
+     pub link: Rgb,
+ }
+ 
++/// Opt-in to the terminal's default (possibly translucent) background.
++pub fn terminal_background() -> bool {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ENABLED.get_or_init(|| std::env::var("MDDOG_TERMINAL_BACKGROUND").as_deref() == Ok("1"))
++}
++
+ impl Palette {
+     fn of(tokens: &BTreeMap<&'static str, Value>) -> Palette {
+         let c = |name| match tokens.get(name) {
+@@ -61,7 +67,7 @@ impl Palette {
+ 
+     /// Resets the SGR attributes and sets the background back to the theme's.
+     pub fn reset(&self) -> String {
+-        format!("\x1b[0m{}", bg(self.bg))
++        if terminal_background() { "\x1b[0m".into() } else { format!("\x1b[0m{}", bg(self.bg)) }
+     }
+ }
+ 
+diff --git a/src/viewer/app.rs b/src/viewer/app.rs
+index cadaa08..13cb7f1 100644
+--- a/src/viewer/app.rs
++++ b/src/viewer/app.rs
+@@ -551,6 +551,25 @@ impl App {
+     }
+ 
+     pub fn handle(&mut self, key: Key) -> Vec<Action> {
++        let key = if super::chrome::khat() && self.prompt.is_none() && self.labels.is_none() {
++            let layout = std::env::var("KHAT_PERSIAN_LAYOUT").unwrap_or_default();
++            match key {
++                Key::Char('؟') => Key::Char('?'),
++                Key::Char(c) => {
++                    let pairs = if layout == "qwerty" {
++                        "عeظoقqهhجjکkگgنnدdثcسsفfرrتtزzوwپpخxءvبbلlہuاaئiیyمm"
++                    } else if layout == "isiri" {
++                        "ثeخoضqاhتjنkلgدnیdزcسsبfقrفtظzصwحpطxرvذbمlعuشaهiغyپm"
++                    } else {
++                        "ثeخoضqاhتjنkلgرnیdذcسsبfقrفtظzصwحpطxدvزbمlعuشaهiغyوm"
++                    };
++                    pairs.chars().collect::<Vec<_>>().chunks_exact(2)
++                        .find(|pair| pair[0] == c).map_or(key, |p| Key::Char(p[1]))
++                }
++                Key::Ctrl('e') => Key::Char('e'),
++                _ => key,
++            }
++        } else { key };
+         let instant = self.instant(key) || self.prompt.is_some();
+         let a = self.handle_key(key);
+         if instant { a } else { glide(a) }
+@@ -558,6 +577,11 @@ impl App {
+ 
+     fn handle_key(&mut self, key: Key) -> Vec<Action> {
+         let held = self.prefix.take();
++        // The global control shortcut also works in modals that treat ordinary
++        // letters as input. Preserve the existing Ctrl-C search-cancel behavior.
++        if key == Key::Ctrl('q') && self.quits(key) {
++            return vec![Action::Quit];
++        }
+         if key == Key::Copy {
+             if self.labels.take().is_some() {
+                 return vec![Action::EndLabels, Action::CopySelection];
+@@ -1032,6 +1056,7 @@ impl App {
+         if let Some(d) = &self.prompt {
+             return format!(" /{d} ");
+         }
++        let name = crate::term::bidi::filename(&crate::term::printable(name));
+         let mut s = format!(" {name} ");
+         if self.missing {
+             s.push_str("(file gone, showing the last version) ");
+@@ -1043,7 +1068,7 @@ impl App {
+                 s.push_str(&format!(" \"{}\" {}/{} ", self.query, self.current + 1, self.matches.len()));
+             }
+         } else if let Some(e) = self.current_entry().filter(|&e| self.notice.is_none() && !self.toc_visible && self.themes.is_none() && self.entries[e].row <= self.scroll && self.scroll > 0) {
+-            s.push_str(&format!("› {} ", self.entries[e].title));
++            s.push_str(&format!("› {} ", crate::term::bidi::text(&crate::term::printable(&self.entries[e].title))));
+         }
+         s
+     }
+diff --git a/src/viewer/cache.rs b/src/viewer/cache.rs
+index 5a9fd9d..52fecf2 100644
+--- a/src/viewer/cache.rs
++++ b/src/viewer/cache.rs
+@@ -47,6 +47,7 @@ pub struct View {
+     pub scroll_px: u32,
+     pub bottom: u32,
+     pub cell_h: u32,
++    pub row: u16,
+     pub col: u16,
+     pub cols: u16,
+     pub width: u32,
+@@ -342,7 +343,7 @@ impl Cache {
+                     continue;
+                 }
+                 let y = v.scroll_px + r0 * v.cell_h - src;
+-                kitty::place(out, &Place { id, row: r0, col: u32::from(v.col), y, width: v.width, height: (r1 - r0) * v.cell_h, cols: u32::from(v.cols), rows: r1 - r0, z });
++                kitty::place(out, &Place { id, row: r0 + u32::from(v.row), col: u32::from(v.col), y, width: v.width, height: (r1 - r0) * v.cell_h, cols: u32::from(v.cols), rows: r1 - r0, z });
+                 placed.push(id);
+             }
+         }
+@@ -426,7 +427,7 @@ mod tests {
+     }
+ 
+     fn view(scroll_px: u32) -> View {
+-        View { scroll_px, bottom: scroll_px + 100, cell_h: 10, col: 0, cols: 10, width: 1 }
++        View { scroll_px, bottom: scroll_px + 100, cell_h: 10, row: 0, col: 0, cols: 10, width: 1 }
+     }
+ 
+     #[test]
+@@ -528,7 +529,7 @@ mod tests {
+                 upload(&mut c, i, &[], 0);
+             }
+             for sp in 3..3 + 32 * ch {
+-                let v = View { scroll_px: sp, bottom: sp + 8 * ch, cell_h: ch, col: 0, cols: 10, width: 1 };
++                let v = View { scroll_px: sp, bottom: sp + 8 * ch, cell_h: ch, row: 0, col: 0, cols: 10, width: 1 };
+                 let mut out = String::new();
+                 c.place(&c.visible(&v), &v, &mut out);
+                 let mut drawn = vec![];
+diff --git a/src/viewer/chrome.rs b/src/viewer/chrome.rs
+index 8c5ce2e..1eb8fab 100644
+--- a/src/viewer/chrome.rs
++++ b/src/viewer/chrome.rs
+@@ -1,4 +1,4 @@
+-use super::app::{self, App, Hint};
++use super::app::{self, App};
+ use super::keys::{self, Bind, Cmd, Keymap};
+ use super::themes;
+ use crate::term;
+@@ -6,6 +6,49 @@ use crate::theme::{Palette, bg, fg};
+ 
+ const NOTICE_ROOM: usize = 30;
+ 
++// KHAT chrome is scoped to the launcher. Geometry and colors are otherwise
++// exactly the same as the standalone viewer.
++pub fn khat() -> bool {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ENABLED.get_or_init(|| std::env::var("KHAT_VIEWER_CHROME").as_deref() == Ok("1"))
++}
++
++pub fn menu_launcher() -> Option<std::path::PathBuf> {
++    if !khat() || std::env::var("KHAT_MENU_ACTIVE").as_deref() == Ok("1") { return None; }
++    let path = std::path::PathBuf::from(std::env::var_os("KHAT_MAIN_MENU")?);
++    (path.is_absolute() && path.is_file()).then_some(path)
++}
++
++pub fn header_rows(rows: u16) -> u16 {
++    u16::from(khat() && rows >= 8)
++}
++
++pub fn khat_palette(mut p: Palette, dark: bool) -> Palette {
++    if khat() {
++        (p.bar_bg, p.fg_muted, p.fg_bright, p.selection_bg) = if dark {
++            (0x313244, 0xcdd6f4, 0x94e2d5, 0x45475a)
++        } else {
++            (0xccd0da, 0x4c4f69, 0x14787e, 0xbcc0cc)
++        };
++    }
++    p
++}
++
++fn label(x: &str) -> String {
++    term::bidi::text(x)
++}
++
++fn hint_label(x: &str) -> String {
++    if !khat() { return x.into(); }
++    label(match x {
++        "help" => "راهنما", "find" => "جستجو", "toc" => "فهرست",
++        "edit" => "ویرایش", "quit" => "خروج", "cancel" => "لغو",
++        "back to the page" => "بازگشت", "clear" => "پاک کردن",
++        "scroll" => "پیمایش", "next/prev" => "بعدی / قبلی", "find again" => "جستجوی دوباره",
++        "preview" => "پیش نمایش", "save" => "ذخیره", _ => x,
++    })
++}
++
+ pub struct Chrome<'a> {
+     pub app: &'a App,
+     pub name: &'a str,
+@@ -16,6 +59,31 @@ pub struct Chrome<'a> {
+ }
+ 
+ impl Chrome<'_> {
++
++    pub fn top(&self, out: &mut String, folder: Option<&std::path::Path>) {
++        if header_rows(self.rows) == 0 { return; }
++        let p = &self.palette;
++        let brand = format!("  {}  ", label("خط نما"));
++        let filename = term::bidi::filename(&term::printable(self.name));
++        let dir = folder.filter(|p| !p.as_os_str().is_empty()).map(|p| {
++            let full = std::env::var_os("HOME").and_then(|h| p.strip_prefix(h).ok()).map_or_else(
++                || p.display().to_string(), |tail| format!("~/{}", tail.display())
++            );
++            term::bidi::filename(&term::printable(&full))
++        });
++        let path = dir.map_or_else(|| filename.clone(), |d| format!("{d}  ›  {filename}"));
++        let (brand, bw) = term::fit(&brand, self.cols as usize);
++        let available = (self.cols as usize).saturating_sub(bw + 3);
++        let path = if term::width(&path) > available && available > 1 {
++            let tail: String = path.chars().rev().collect();
++            let (tail, _) = term::fit(&tail, available - 1);
++            format!("…{}", tail.chars().rev().collect::<String>())
++        } else { term::fit(&path, available).0 };
++        let pad = (self.cols as usize).saturating_sub(bw + term::width(&path) + 2);
++        out.push_str(&format!("\x1b[1;1H\x1b[0m{}{}{brand}{}{}{path}  {reset}",
++            bg(p.bar_bg), fg(p.fg_bright), fg(p.fg_muted), " ".repeat(pad), reset=p.reset()));
++    }
++
+     pub fn draw(&self, out: &mut String) {
+         let rows = self.rows;
+         let (line, lw, _) = self.bottom();
+@@ -42,8 +110,15 @@ impl Chrome<'_> {
+         let left = term::printable(&self.app.status(self.name));
+         let base = term::width(&term::printable(&self.app.status_base(self.name))).max(NOTICE_ROOM.min(cols / 3));
+         let mut right = format!(" {:>3}% ", self.app.percent());
+-        let mut hints = self.app.hints();
+-        let hints_width = |h: &[Hint]| h.iter().map(|(k, l, _)| term::width(k) + term::width(l) + 3).sum::<usize>();
++        let mut hints: Vec<(String, String, Bind)> = self.app.hints().into_iter()
++            .map(|(k, l, bind)| (k, hint_label(l), bind)).collect();
++        if khat() && self.app.prompt.is_none() && self.app.quits(term::Key::Ctrl('q')) && hints.len() > 2 {
++            hints.insert(0, ("Ctrl+Q".into(), hint_label("quit"), Bind::One(term::Key::Ctrl('q'))));
++        }
++        if self.app.prompt.is_none() && menu_launcher().is_some() {
++            hints.insert(0, ("Ctrl+\\".into(), label("خانه"), Bind::One(term::Key::Ctrl('\\'))));
++        }
++        let hints_width = |h: &[(String, String, Bind)]| h.iter().map(|(k, l, _)| term::width(k) + term::width(l) + 3).sum::<usize>();
+         while hints.len() > 1 && base + 2 + hints_width(&hints) + right.len() > cols {
+             hints.pop();
+         }
+@@ -70,7 +145,7 @@ impl Chrome<'_> {
+         let mut spans = Vec::new();
+         let mut at = lw + fill;
+         for (k, l, key) in hints {
+-            let w = term::width(&k) + term::width(l) + 3;
++            let w = term::width(&k) + term::width(&l) + 3;
+             spans.push((at, at + w - 2, key));
+             at += w;
+             line.push_str(&format!("{}{k}{} {l}  ", fg(self.palette.fg_bright), fg(self.palette.fg_muted)));
+@@ -93,15 +168,26 @@ impl Chrome<'_> {
+         let content = w.saturating_sub(if thumb.is_some() { usize::from(app::TOC_BAR) } else { 1 });
+         let current = self.app.current_entry();
+         let rows = view_rows(self.rows);
+-        let title = if content > 19 { " TABLE OF CONTENTS" } else { " CONTENTS" };
+-        let mut lines: Vec<(String, bool)> = vec![(String::new(), false), (title.into(), false), ("─".repeat(content), false)];
++        let title = if khat() { format!(" {}", label("فهرست")) } else if content > 19 { " TABLE OF CONTENTS".into() } else { " CONTENTS".into() };
++        let mut lines: Vec<(String, bool)> = vec![(String::new(), false), (title, false), ("─".repeat(content), false)];
+         // Only the entries that fit: a long list costs as much to draw as a short one.
+         let fit = rows.saturating_sub(lines.len());
+         for (i, e) in self.app.entries.iter().enumerate().skip(self.app.toc_offset as usize).take(fit) {
+             let title = term::printable(&e.title);
+-            let label = format!("{}{title}", " ".repeat(1 + 2 * usize::from(e.depth)));
+-            let max = content.saturating_sub(1);
+-            let label = if term::width(&label) > max { term::fit(&label, max.saturating_sub(1)).0 + "…" } else { label };
++            let indent = (1 + 2 * usize::from(e.depth)).min(content);
++            let max = content.saturating_sub(indent + 1);
++            let rtl = term::bidi::rtl(&title);
++            let clipped = term::width(&title) > max;
++            let title = term::fit(&title, max.saturating_sub(usize::from(clipped))).0;
++            let mut title = term::bidi::text(&title);
++            if clipped && max > 0 {
++                if rtl { title.insert(0, '…'); } else { title.push('…'); }
++            }
++            let label = if rtl {
++                format!("{}{title}{}", " ".repeat(max.saturating_sub(term::width(&title))), " ".repeat(indent))
++            } else {
++                format!("{}{title}", " ".repeat(indent))
++            };
+             lines.push((label, current == Some(i)));
+         }
+         for r in 0..rows {
+@@ -127,7 +213,7 @@ impl Chrome<'_> {
+                 Some(t) if t.contains(&r) => format!("{line}▕{}│{line}▏", fg(p.fg_muted)),
+                 Some(_) => format!("{line}▕ ▏"),
+             };
+-            out.push_str(&format!("\x1b[{};1H{reset}{style}{text}{}{reset}{edge}{reset}", r + 1, " ".repeat(pad)));
++            out.push_str(&format!("\x1b[{};1H{reset}{style}{text}{}{reset}{edge}{reset}", r + 1 + usize::from(header_rows(self.rows)), " ".repeat(pad)));
+         }
+     }
+ 
+@@ -138,11 +224,11 @@ impl Chrome<'_> {
+         for r in 0..view_rows(self.rows) {
+             let i = r.checked_sub(app::TOC_HEADER as usize).map(|n| n + list.offset).filter(|&i| i < list.labels.len());
+             let (text, style) = match (r, i) {
+-                (1, _) => (" THEMES".to_string(), format!("\x1b[1m{}", fg(p.fg_bright))),
++                (1, _) => (if khat() { label("رنگ بندی") } else { " THEMES".to_string() }, format!("\x1b[1m{}", fg(p.fg_bright))),
+                 (2, _) => ("─".repeat(content), fg(p.border)),
+                 (_, Some(i)) => {
+                     let mark = if i == list.current { "•" } else { " " };
+-                    let label = format!(" {mark} {}", term::printable(&list.labels[i]));
++                    let label = format!(" {mark} {}", term::bidi::text(&term::printable(&list.labels[i])));
+                     let max = content.saturating_sub(1);
+                     let label = if term::width(&label) > max { term::fit(&label, max.saturating_sub(1)).0 + "…" } else { label };
+                     let style = match (i == list.sel, i == list.shown) {
+@@ -156,14 +242,14 @@ impl Chrome<'_> {
+             };
+             let pad = content.saturating_sub(term::width(&text));
+             let edge = if r == 2 { "┤" } else { "│" };
+-            out.push_str(&format!("\x1b[{};1H{reset}{style}{text}{}{reset}{}{edge}{reset}", r + 1, " ".repeat(pad), fg(p.border)));
++            out.push_str(&format!("\x1b[{};1H{reset}{style}{text}{}{reset}{}{edge}{reset}", r + 1 + usize::from(header_rows(self.rows)), " ".repeat(pad), fg(p.border)));
+         }
+     }
+ }
+ 
+ /// The rows above the status row, which the page or a screen over it fills.
+ pub fn view_rows(rows: u16) -> usize {
+-    usize::from(rows.saturating_sub(1).max(1))
++    usize::from(rows.saturating_sub(1 + header_rows(rows)).max(1))
+ }
+ 
+ #[derive(Clone, Copy, Debug)]
+@@ -202,6 +288,7 @@ fn more_keys(map: &Keymap, short: bool) -> String {
+ 
+ pub fn help(out: &mut String, cols: u16, rows: u16, top: u32, p: &Palette, map: &Keymap) {
+     let cols = usize::from(cols);
++    let offset = usize::from(header_rows(rows));
+     let rows = view_rows(rows);
+     let lines = help_lines(cols, map);
+     let (long, short) = (more_keys(map, false), more_keys(map, true));
+@@ -233,7 +320,7 @@ pub fn help(out: &mut String, cols: u16, rows: u16, top: u32, p: &Palette, map:
+                 Ink::Muted => fg(p.fg_muted),
+             };
+             let (text, _) = term::fit(&term::printable(text), cols.saturating_sub(*x));
+-            out.push_str(&format!("\x1b[{};{}H{style}{text}{reset}", r + 1, x + 1));
++            out.push_str(&format!("\x1b[{};{}H{style}{text}{reset}", r + 1 + offset, x + 1));
+         }
+     }
+ }
+@@ -361,6 +448,31 @@ fn shift(line: Line, by: usize) -> Line {
+ }
+ 
+ fn help_lines(cols: usize, map: &Keymap) -> Vec<Line> {
++    if khat() {
++        let w = cols.saturating_sub(6).min(55);
++        let x = cols.saturating_sub(w) / 2;
++        let simple = |t: &str, ink| vec![(x, label(t), ink)];
++        let row = |key: &str, text: &str| vec![
++            (x + 2, key.into(), Ink::Key),
++            (x + 16, label(text), Ink::Text),
++        ];
++        let mut lines = vec![
++            vec![],
++            simple("راهنمای خط نما", Ink::Title),
++            simple("خواندن و مرور نسخهٔ ذخیره شده", Ink::Muted),
++            vec![(x, "─".repeat(w), Ink::Rule)],
++            row("↑  ↓", "پیمایش صفحه"),
++            row("t", "فهرست سرفصل ها"),
++            row("/", "جستجو در متن"),
++            row("Ctrl+P", "مرور فایل ها"),
++            row("e", "باز کردن در خط نگار"),
++            row("Esc  ?", "بازگشت به متن"),
++            row("Ctrl+Q  q", "خروج از خط نما"),
++            vec![(x, "─".repeat(w), Ink::Rule)],
++        ];
++        if menu_launcher().is_some() { lines.insert(9, row("Ctrl+\\", "بازگشت به منوی اصلی")); }
++        return lines;
++    }
+     let margin = if cols >= 60 { 3 } else { 1 };
+     let usable = cols.saturating_sub(2 * margin);
+     let two = cols >= 120;
+diff --git a/src/viewer/keys.rs b/src/viewer/keys.rs
+index 0bcbaf2..370a331 100644
+--- a/src/viewer/keys.rs
++++ b/src/viewer/keys.rs
+@@ -70,7 +70,7 @@ const ALL: &[(Cmd, &str, &[&str])] = &[
+     (Cmd::ThemePicker, "theme_picker", &["T"]),
+     (Cmd::Reload, "reload", &["r"]),
+     (Cmd::Help, "help", &["?"]),
+-    (Cmd::Quit, "quit", &["q"]),
++    (Cmd::Quit, "quit", &["q", "Ctrl-q"]),
+ ];
+ 
+ impl Cmd {
+@@ -492,6 +492,7 @@ mod tests {
+         let chars = |s: &str| s.chars().map(Key::Char).collect::<Vec<_>>();
+         assert!(Keymap::default().quits_in(&chars("jq")));
+         assert!(Keymap::default().quits_in(&[Key::Ctrl('c')]));
++        assert!(Keymap::default().quits_in(&[Key::Ctrl('q')]));
+         let (map, _, _) = build(&[("quit", &[])]);
+         assert!(!map.quits_in(&chars("q")) && map.quits_in(&[Key::Ctrl('c')]));
+         let (map, _, _) = build(&[("top", &["zx"]), ("quit", &["x"])]);
+@@ -503,7 +504,7 @@ mod tests {
+     #[test]
+     fn a_command_whose_keys_all_fail_keeps_its_defaults() {
+         let (map, _, notes) = build(&[("quit", &["Esc"])]);
+-        assert_eq!(map.names(Cmd::Quit), ["q"]);
++        assert_eq!(map.names(Cmd::Quit), ["q", "Ctrl-q"]);
+         assert_eq!(notes, ["keys.quit can't use \"Esc\", ignored"]);
+         let (map, _, _) = build(&[("quit", &["Esc", "x"])]);
+         assert_eq!(map.names(Cmd::Quit), ["x"]);
+diff --git a/src/viewer/picker.rs b/src/viewer/picker.rs
+index 5f8c925..d48701e 100644
+--- a/src/viewer/picker.rs
++++ b/src/viewer/picker.rs
+@@ -275,36 +275,60 @@ fn age(d: Duration) -> String {
+ 
+ /// `text` cut to `max` cells, with the chars at `hits` (sorted char indices) in `hit`, the rest in `base`.
+ fn styled(text: &str, hits: &[u32], max: usize, base: &str, hit: &str) -> (String, usize) {
++    styled_visual(text, hits, max, base, hit, false)
++}
++
++fn styled_visual(text: &str, hits: &[u32], max: usize, base: &str, hit: &str, is_path: bool) -> (String, usize) {
++    use unicode_segmentation::UnicodeSegmentation;
++    let rtl = !is_path && term::bidi::rtl(text);
++    let (text, hits) = term::bidi::visual_with_hits(text, hits, is_path);
+     let mut out = String::from(base);
++    let total = term::width(&text);
++    let clipped = total > max && max > 0;
++    let room = max.saturating_sub(usize::from(clipped));
++    let mut from = 0;
+     let mut w = 0;
+-    let total = term::width(text);
+-    let room = if total > max { max.saturating_sub(1) } else { max };
++    if clipped && rtl {
++        from = text.len();
++        for (start, cluster) in text.grapheme_indices(true).rev() {
++            if w + term::width(cluster) > room {
++                break;
++            }
++            w += term::width(cluster);
++            from = start;
++        }
++        out.push('…');
++    }
++    let mut index = text[..from].chars().count() as u32;
++    w = 0;
+     let mut on = false;
+-    for (i, c) in text.chars().enumerate() {
+-        let cw = term::width(c.encode_utf8(&mut [0; 4]));
++    for cluster in text[from..].graphemes(true) {
++        let cw = term::width(cluster);
+         if w + cw > room {
+             break;
+         }
+-        let want = hits.binary_search(&(i as u32)).is_ok();
++        // Paint a base letter and its diacritics together, even if the fuzzy match found only one.
++        let end = index + cluster.chars().count() as u32;
++        let want = (index..end).any(|i| hits.binary_search(&i).is_ok());
+         if want != on {
+             out.push_str(if want { hit } else { base });
+             on = want;
+         }
+-        out.push(c);
++        out.push_str(cluster);
++        index = end;
+         w += cw;
+     }
+-    if total > max && max > 0 {
++    if clipped && !rtl {
+         out.push_str(base);
+         out.push('…');
+-        w += 1;
+     }
+-    (out, w)
++    (out, w + usize::from(clipped))
+ }
+ 
+ /// `styled`, but cut at the start, so a long path keeps its file name.
+ fn styled_tail(text: &str, hits: &[u32], max: usize, base: &str, hit: &str) -> (String, usize) {
+     if term::width(text) <= max || max < 2 {
+-        return styled(text, hits, max, base, hit);
++        return styled_visual(text, hits, max, base, hit, true);
+     }
+     let chars: Vec<char> = text.chars().collect();
+     let mut w = 0;
+@@ -319,7 +343,7 @@ fn styled_tail(text: &str, hits: &[u32], max: usize, base: &str, hit: &str) -> (
+     }
+     let rest: String = chars[k..].iter().collect();
+     let shifted: Vec<u32> = hits.iter().filter_map(|&h| h.checked_sub(k as u32)).collect();
+-    let (s, sw) = styled(&rest, &shifted, max - 1, base, hit);
++    let (s, sw) = styled_visual(&rest, &shifted, max - 1, base, hit, true);
+     (format!("{base}…{s}"), sw + 1)
+ }
+ 
+@@ -358,7 +382,7 @@ pub fn label(shows: Shows, max: usize) -> String {
+     if (name.is_empty() && max < 2 + term::width(suffix)) || (!name.is_empty() && room < 4) {
+         return String::new();
+     }
+-    format!(" {}{suffix} ", tail(name, room).0)
++    format!(" {}{suffix} ", term::fit(&term::bidi::filename(&tail(name, room).0), room).0)
+ }
+ 
+ /// The end of `s` in `max` cells, after a `…` when cut, so a long path keeps its folder name.
+@@ -630,31 +654,56 @@ impl Picker {
+         for r in 1..=rows {
+             out.push_str(&format!("\x1b[{r};1H\x1b[2K"));
+         }
+-        let with = if self.all { " with ignored" } else { "" };
++        let fa = super::chrome::khat() || std::env::var_os("MDDOG_KHAT_LANDING").is_some();
++        let loc = |en: &str, fa_text: &str| if fa { term::bidi::filename(fa_text) } else { en.to_owned() };
++        let with = if self.all { loc("with ignored", "با فایل‌های نادیده‌گرفته‌شده") } else { String::new() };
+         let count = if let Some(n) = &self.note {
+             term::printable(n)
+-        } else if !self.done {
+-            format!("{} files{with}, listing…", self.items.len())
+-        } else if self.items.len() >= CAP {
+-            format!("first {CAP} files{with}")
+-        } else if self.query.is_empty() {
+-            format!("{} files{with}", self.items.len())
++        } else if fa {
++            let count = if !self.done {
++                format!("{} فایل، در حال جست‌وجو…", self.items.len())
++            } else if self.items.len() >= CAP {
++                format!("{CAP} فایل اول")
++            } else if self.query.is_empty() {
++                format!("{} فایل", self.items.len())
++            } else {
++                format!("{} از {} فایل", self.rows.len(), self.items.len())
++            };
++            let count = term::bidi::filename(&count);
++            if with.is_empty() { count } else { format!("{with} · {count}") }
+         } else {
+-            format!("{} of {} files{with}", self.rows.len(), self.items.len())
++            let with = if self.all { " with ignored" } else { "" };
++            if !self.done {
++                format!("{} files{with}, listing…", self.items.len())
++            } else if self.items.len() >= CAP {
++                format!("first {CAP} files{with}")
++            } else if self.query.is_empty() {
++                format!("{} files{with}", self.items.len())
++            } else {
++                format!("{} of {} files{with}", self.rows.len(), self.items.len())
++            }
+         };
+-        let (where_, ww) = tail(&term::printable(&home_short(&self.root)), cols.saturating_sub(term::width(&count) + 4));
++        let (where_, _) = tail(&term::printable(&home_short(&self.root)), cols.saturating_sub(term::width(&count) + 4));
++        let (where_, ww) = term::fit(&term::bidi::filename(&where_), cols.saturating_sub(term::width(&count) + 4));
+         let pad = cols.saturating_sub(ww + term::width(&count) + 2);
+         out.push_str(&format!("\x1b[1;1H {bright}{where_}{reset}{}{dim}{count}{reset}", " ".repeat(pad)));
+         let (q, qw) = term::fit(&term::printable(&self.query), cols.saturating_sub(4));
+         out.push_str(&format!("\x1b[2;1H {bright}>{reset} {text}{q}{reset}"));
++        if fa {
++            let title = term::bidi::filename("خط | جست‌وجو و پیش‌نمایش مارک‌داون");
++            let tw = term::width(&title);
++            if 5 + qw + tw + 3 < cols {
++                out.push_str(&format!("\x1b[2;{}H{dim}{title}{reset}", cols - tw));
++            }
++        }
+         out.push_str(&format!("\x1b[3;1H {}{}{reset}", fg(pal.border), "─".repeat(cols.saturating_sub(2))));
+         if self.done && self.rows.is_empty() {
+-            let msg = if self.items.is_empty() { "No Markdown files here" } else { "No files match" };
++            let msg = if self.items.is_empty() { loc("No Markdown files here", "اینجا فایل مارک‌داون نیست") } else { loc("No files match", "فایلی پیدا نشد") };
+             out.push_str(&format!("\x1b[{};{}H{dim}{msg}{reset}", split.list_row + 1, split.list_col + 3));
+         }
+         self.top = self.top.min(self.rows.len());
+         let visible = &self.rows[self.top..self.rows.len().min(self.top + shown)];
+-        let path_w = visible.iter().map(|r| term::width(&self.items[r.item].rel)).max().unwrap_or(0).min(list_w * 3 / 5);
++        let path_w = visible.iter().map(|r| term::width(&term::bidi::filename(&self.items[r.item].rel))).max().unwrap_or(0).min(list_w * 3 / 5);
+         for (n, r) in visible.iter().enumerate() {
+             let it = &self.items[r.item];
+             let active = self.top + n == self.sel;
+@@ -689,11 +738,11 @@ impl Picker {
+                 out.push_str(&format!("\x1b[{};2H{line}{}{reset}", at + 1, "─".repeat(cols.saturating_sub(2))));
+             }
+         }
+-        let hints = [("↑↓", "move"), ("Enter", "open"), ("Esc", "back"), ("Ctrl-u", "clear"), ("Ctrl-t", "preview"), ("Ctrl-g", "ignored")];
++        let hints = [("↑↓", loc("move", "جابه‌جایی")), ("Enter", loc("open", "باز کردن")), ("Esc", loc("back", "بازگشت")), ("Ctrl-u", loc("clear", "پاک کردن")), ("Ctrl-t", loc("preview", "پیش‌نمایش")), ("Ctrl-g", loc("ignored", "نادیده‌ها"))];
+         let mut bottom = String::new();
+         let mut bw = 1;
+         for (k, l) in hints {
+-            let w = term::width(k) + term::width(l) + 3;
++            let w = term::width(k) + term::width(&l) + 3;
+             if bw + w > cols {
+                 break;
+             }
+diff --git a/src/viewer/view.rs b/src/viewer/view.rs
+index 6e25937..3fc5a34 100644
+--- a/src/viewer/view.rs
++++ b/src/viewer/view.rs
+@@ -83,6 +83,7 @@ struct Spot {
+ /// The parts of the screen: the contents sidebar on the left, the page, and the status row under both.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ enum Region {
++    Header,
+     Sidebar,
+     Page,
+     Status,
+@@ -824,6 +825,10 @@ impl Viewer {
+                 self.notify(&m);
+                 false
+             }
++            Event::Key(Key::Ctrl('\\')) if chrome::menu_launcher().is_some() => {
++                self.main_menu();
++                false
++            }
+             Event::Key(Key::Mouse(click, x, y)) if self.listing && click == Click::Move => {
+                 self.hover_at = Some((self.spot(x, y), u32::MAX));
+                 false
+@@ -838,6 +843,10 @@ impl Viewer {
+                     }
+                     k => k,
+                 };
++                if k == Key::Ctrl('q') && self.app.quits(k) {
++                    self.user_quit();
++                    return false;
++                }
+                 let Some(p) = self.picker.as_mut() else { return false };
+                 let pick = p.handle(k, self.size.cols, self.size.rows);
+                 if pick == Pick::Close {
+@@ -1048,6 +1057,10 @@ impl Viewer {
+                 false
+             }
+             Action::Editor => {
++                if std::env::var("KHAT_RESUME_EDITOR").as_deref() == Ok("1") {
++                    self.user_quit();
++                    return false;
++                }
+                 self.edit();
+                 false
+             }
+@@ -1165,10 +1178,13 @@ impl Viewer {
+     }
+ 
+     fn spot(&self, x: u16, y: u16) -> Spot {
+-        if !self.probe.pixel_mouse {
+-            return Spot { cell: (x, y), sub: None };
++        let mut spot = if self.probe.pixel_mouse {
++            pixel_spot((x, y), (self.cell_w, self.cell_h), (self.size.cols, self.size.rows))
++        } else { Spot { cell: (x, y), sub: None } };
++        if !self.listing {
++            spot.cell.1 = spot.cell.1.saturating_sub(chrome::header_rows(self.size.rows));
+         }
+-        pixel_spot((x, y), (self.cell_w, self.cell_h), (self.size.cols, self.size.rows))
++        spot
+     }
+ 
+     fn is_double(&self, col: u16, row: u16) -> bool {
+@@ -1177,6 +1193,15 @@ impl Viewer {
+ 
+     fn mouse_event(&mut self, click: Click, spot: Spot) -> bool {
+         let (col, row) = spot.cell;
++        if row == 0 {
++            if click == Click::Move { return self.hover(spot); }
++            if click == Click::Release {
++                self.drag = None;
++                self.bar_held = false;
++                self.app.toc_bar_release();
++            }
++            return false;
++        }
+         let rows = self.viewport_rows() as u16;
+         let grid = self.grid();
+         match click {
+@@ -1206,6 +1231,10 @@ impl Viewer {
+                         }
+                         return false;
+                     };
++                    if bind == super::keys::Bind::One(Key::Ctrl('\\')) {
++                        self.main_menu();
++                        return false;
++                    }
+                     if self.app.quits_bind(bind) {
+                         let armed = on_click == Some(OnClick::Quit);
+                         match self.quit_armed.filter(|_| armed).map(|t| t.elapsed()) {
+@@ -1543,7 +1572,9 @@ impl Viewer {
+     }
+ 
+     fn region(&self, (col, row): (u16, u16)) -> Region {
+-        if u32::from(row) > self.viewport_rows() {
++        if row == 0 {
++            Region::Header
++        } else if u32::from(row) > self.viewport_rows() {
+             Region::Status
+         } else if col <= self.img_col {
+             Region::Sidebar
+@@ -1933,7 +1964,7 @@ impl Viewer {
+ 
+     fn view(&self) -> View {
+         let scroll_px = self.shown_px();
+-        View { scroll_px, bottom: scroll_px + self.view_px(), cell_h: self.cell_h, col: self.img_col, cols: self.img_cols, width: u32::from(self.img_cols) * self.cell_w }
++        View { scroll_px, bottom: scroll_px + self.view_px(), cell_h: self.cell_h, row: chrome::header_rows(self.size.rows), col: self.img_col, cols: self.img_cols, width: u32::from(self.img_cols) * self.cell_w }
+     }
+ 
+     fn show(&mut self) {
+@@ -1976,9 +2007,10 @@ impl Viewer {
+             self.cache.free_all(&mut out);
+             self.draw_links(&mut out, false);
+             self.app.fit_help(chrome::help_max(self.size.cols, self.size.rows, &self.app.keys));
+-            chrome::help(&mut out, self.size.cols, self.size.rows, self.app.help_top, &self.theme.palette, &self.app.keys);
++            chrome::help(&mut out, self.size.cols, self.size.rows, self.app.help_top, &self.chrome().palette, &self.app.keys);
+             self.needs_clear = true;
+-            self.chrome().draw(&mut out);
++            self.chrome().top(&mut out, self.file.parent());
++        self.chrome().draw(&mut out);
+             if self.probe.sync {
+                 out.push_str(term::SYNC_END);
+             }
+@@ -1993,7 +2025,8 @@ impl Viewer {
+             self.cache.free_all(&mut out);
+             Self::unlink_all(&mut out, &mut self.linked);
+             let t = Instant::now();
+-            p.draw(&mut out, self.size.cols, self.size.rows, std::time::SystemTime::now(), &self.shown.theme().palette);
++            let palette = chrome::khat_palette(self.shown.theme().palette, self.shown.is_dark());
++            p.draw(&mut out, self.size.cols, self.size.rows, std::time::SystemTime::now(), &palette);
+             self.place_preview(&mut out);
+             trace::log(format_args!("list drawn took={:.2}ms bytes={}", t.elapsed().as_secs_f64() * 1e3, out.len()));
+             self.needs_clear = true;
+@@ -2032,6 +2065,7 @@ impl Viewer {
+         let mut out = String::new();
+         self.cache.place(&vis, &v, &mut out);
+         self.draw_links(&mut out, true);
++        self.chrome().top(&mut out, self.file.parent());
+         self.chrome().draw(&mut out);
+         if self.probe.sync {
+             out.push_str(term::SYNC_END);
+@@ -2068,13 +2102,15 @@ impl Viewer {
+ 
+     /// Writes the OSC 8 cells under the links in view, with `open_links = "terminal"`, and takes back the last frame's.
+     fn draw_links(&mut self, out: &mut String, page: bool) {
+-        let next = if page && link::by_terminal() && !self.app.expanded && self.links_due.is_none() {
++        let mut next = if page && link::by_terminal() && !self.app.expanded && self.links_due.is_none() {
+             let (top, height) = self.view_css();
+             let cells = link_cells(&self.engine.link_boxes(top, height), &self.grid(), self.img_cols, self.viewport_rows() as u16);
+             if self.links_on_hover() { pointed(cells, self.hover_at.filter(|_| self.hover_page).map(|(s, _)| s.cell)) } else { cells }
+         } else {
+             vec![]
+         };
++        let header = chrome::header_rows(self.size.rows);
++        for c in &mut next { c.row += header; }
+         if next == self.linked {
+             return;
+         }
+@@ -2138,7 +2174,7 @@ impl Viewer {
+     }
+ 
+     fn chrome(&self) -> Chrome<'_> {
+-        Chrome { app: &self.app, name: &self.name, cols: self.size.cols, rows: self.size.rows, img_col: self.img_col, palette: self.theme.palette }
++        Chrome { app: &self.app, name: &self.name, cols: self.size.cols, rows: self.size.rows, img_col: self.img_col, palette: chrome::khat_palette(self.theme.palette, self.shown.is_dark()) }
+     }
+ 
+     fn draw_chrome(&mut self) {
+@@ -2146,6 +2182,7 @@ impl Viewer {
+             return;
+         }
+         let mut out = String::new();
++        self.chrome().top(&mut out, self.file.parent());
+         self.chrome().draw(&mut out);
+         self.tty.write(out.as_bytes());
+         self.tty.flush();
+@@ -2333,6 +2370,19 @@ impl Viewer {
+         trace::mark("editor reload");
+     }
+ 
++    fn main_menu(&mut self) {
++        let Some(launcher) = chrome::menu_launcher() else { return };
++        self.glide = None;
++        self.leave_screen();
++        let result = std::process::Command::new(launcher)
++            .env("KHAT_MENU_ACTIVE", "1")
++            .env("KHAT_RETURN_MENU", "1")
++            .status();
++        self.enter_screen(self.live());
++        self.report();
++        if result.is_err() { self.notify("Could not open the main menu"); }
++    }
++
+     fn suspend(&mut self) {
+         self.leave_screen();
+         // SAFETY: kill takes plain integers; pid 0 sends SIGTSTP to this process group.
+@@ -2638,7 +2688,9 @@ fn image_wait(late: Option<Instant>, pending: usize, now: Instant) -> (bool, Opt
+ 
+ fn window_title(saved: Option<&str>, now: &str, listing: bool, name: &str) -> Option<String> {
+     let template = saved.map(|s| if now.is_empty() { s } else { now })?;
+-    Some(if listing { "mddog".to_string() } else { template.replace("{file}", name) })
++    Some(if chrome::khat() {
++        if listing { "KHAT | خط نما".into() } else { format!("KHAT | {}", term::printable(name)) }
++    } else if listing { "mddog".to_string() } else { template.replace("{file}", name) })
+ }
+ 
+ fn current_choice(choices: &[config::Choice], follows: bool, now: &'static Theme) -> usize {
+diff --git a/src/term/bidi.rs b/src/term/bidi.rs
+new file mode 100644
+index 0000000..22c75ac
+--- /dev/null
++++ b/src/term/bidi.rs
+@@ -0,0 +1,230 @@
++//! Visual text for terminal-cell labels, not document content, paths or query keys.
++use unicode_bidi::{BidiClass, BidiInfo, bidi_class};
++use unicode_segmentation::UnicodeSegmentation;
++
++pub fn rtl(s: &str) -> bool {
++    has_rtl(s) && BidiInfo::new(s, None).paragraphs.first().is_some_and(|p| p.level.is_rtl())
++}
++
++fn has_rtl(s: &str) -> bool {
++    s.chars().any(|c| matches!(bidi_class(c), BidiClass::R | BidiClass::AL))
++}
++
++// The Unicode compatibility forms let terminals without Arabic shaping draw connected
++// letters. Keep one cell character per source letter so filtered hits can follow it.
++// Deliberately skip ligatures, which would change cell counts.
++fn forms(c: char) -> [char; 4] {
++    match c {
++        'ء' => ['ﺀ', 'ء', 'ء', 'ء'],
++        'آ' => ['ﺁ', 'ﺂ', 'آ', 'آ'],
++        'أ' => ['ﺃ', 'ﺄ', 'أ', 'أ'],
++        'ؤ' => ['ﺅ', 'ﺆ', 'ؤ', 'ؤ'],
++        'إ' => ['ﺇ', 'ﺈ', 'إ', 'إ'],
++        'ئ' => ['ﺉ', 'ﺊ', 'ﺋ', 'ﺌ'],
++        'ا' => ['ﺍ', 'ﺎ', 'ا', 'ا'],
++        'ب' => ['ﺏ', 'ﺐ', 'ﺑ', 'ﺒ'],
++        'ة' => ['ﺓ', 'ﺔ', 'ة', 'ة'],
++        'ت' => ['ﺕ', 'ﺖ', 'ﺗ', 'ﺘ'],
++        'ث' => ['ﺙ', 'ﺚ', 'ﺛ', 'ﺜ'],
++        'ج' => ['ﺝ', 'ﺞ', 'ﺟ', 'ﺠ'],
++        'ح' => ['ﺡ', 'ﺢ', 'ﺣ', 'ﺤ'],
++        'خ' => ['ﺥ', 'ﺦ', 'ﺧ', 'ﺨ'],
++        'د' => ['ﺩ', 'ﺪ', 'د', 'د'],
++        'ذ' => ['ﺫ', 'ﺬ', 'ذ', 'ذ'],
++        'ر' => ['ﺭ', 'ﺮ', 'ر', 'ر'],
++        'ز' => ['ﺯ', 'ﺰ', 'ز', 'ز'],
++        'س' => ['ﺱ', 'ﺲ', 'ﺳ', 'ﺴ'],
++        'ش' => ['ﺵ', 'ﺶ', 'ﺷ', 'ﺸ'],
++        'ص' => ['ﺹ', 'ﺺ', 'ﺻ', 'ﺼ'],
++        'ض' => ['ﺽ', 'ﺾ', 'ﺿ', 'ﻀ'],
++        'ط' => ['ﻁ', 'ﻂ', 'ﻃ', 'ﻄ'],
++        'ظ' => ['ﻅ', 'ﻆ', 'ﻇ', 'ﻈ'],
++        'ع' => ['ﻉ', 'ﻊ', 'ﻋ', 'ﻌ'],
++        'غ' => ['ﻍ', 'ﻎ', 'ﻏ', 'ﻐ'],
++        'ف' => ['ﻑ', 'ﻒ', 'ﻓ', 'ﻔ'],
++        'ق' => ['ﻕ', 'ﻖ', 'ﻗ', 'ﻘ'],
++        'ك' => ['ﻙ', 'ﻚ', 'ﻛ', 'ﻜ'],
++        'ل' => ['ﻝ', 'ﻞ', 'ﻟ', 'ﻠ'],
++        'م' => ['ﻡ', 'ﻢ', 'ﻣ', 'ﻤ'],
++        'ن' => ['ﻥ', 'ﻦ', 'ﻧ', 'ﻨ'],
++        'ه' => ['ﻩ', 'ﻪ', 'ﻫ', 'ﻬ'],
++        'و' => ['ﻭ', 'ﻮ', 'و', 'و'],
++        'ى' => ['ﻯ', 'ﻰ', 'ﯨ', 'ﯩ'],
++        'ي' => ['ﻱ', 'ﻲ', 'ﻳ', 'ﻴ'],
++        'ٱ' => ['ﭐ', 'ﭑ', 'ٱ', 'ٱ'],
++        'ٷ' => ['ﯝ', 'ٷ', 'ٷ', 'ٷ'],
++        'ٹ' => ['ﭦ', 'ﭧ', 'ﭨ', 'ﭩ'],
++        'ٺ' => ['ﭞ', 'ﭟ', 'ﭠ', 'ﭡ'],
++        'ٻ' => ['ﭒ', 'ﭓ', 'ﭔ', 'ﭕ'],
++        'پ' => ['ﭖ', 'ﭗ', 'ﭘ', 'ﭙ'],
++        'ٿ' => ['ﭢ', 'ﭣ', 'ﭤ', 'ﭥ'],
++        'ڀ' => ['ﭚ', 'ﭛ', 'ﭜ', 'ﭝ'],
++        'ڃ' => ['ﭶ', 'ﭷ', 'ﭸ', 'ﭹ'],
++        'ڄ' => ['ﭲ', 'ﭳ', 'ﭴ', 'ﭵ'],
++        'چ' => ['ﭺ', 'ﭻ', 'ﭼ', 'ﭽ'],
++        'ڇ' => ['ﭾ', 'ﭿ', 'ﮀ', 'ﮁ'],
++        'ڈ' => ['ﮈ', 'ﮉ', 'ڈ', 'ڈ'],
++        'ڌ' => ['ﮄ', 'ﮅ', 'ڌ', 'ڌ'],
++        'ڍ' => ['ﮂ', 'ﮃ', 'ڍ', 'ڍ'],
++        'ڎ' => ['ﮆ', 'ﮇ', 'ڎ', 'ڎ'],
++        'ڑ' => ['ﮌ', 'ﮍ', 'ڑ', 'ڑ'],
++        'ژ' => ['ﮊ', 'ﮋ', 'ژ', 'ژ'],
++        'ڤ' => ['ﭪ', 'ﭫ', 'ﭬ', 'ﭭ'],
++        'ڦ' => ['ﭮ', 'ﭯ', 'ﭰ', 'ﭱ'],
++        'ک' => ['ﮎ', 'ﮏ', 'ﮐ', 'ﮑ'],
++        'ڭ' => ['ﯓ', 'ﯔ', 'ﯕ', 'ﯖ'],
++        'گ' => ['ﮒ', 'ﮓ', 'ﮔ', 'ﮕ'],
++        'ڱ' => ['ﮚ', 'ﮛ', 'ﮜ', 'ﮝ'],
++        'ڳ' => ['ﮖ', 'ﮗ', 'ﮘ', 'ﮙ'],
++        'ں' => ['ﮞ', 'ﮟ', 'ں', 'ں'],
++        'ڻ' => ['ﮠ', 'ﮡ', 'ﮢ', 'ﮣ'],
++        'ھ' => ['ﮪ', 'ﮫ', 'ﮬ', 'ﮭ'],
++        'ۀ' => ['ﮤ', 'ﮥ', 'ۀ', 'ۀ'],
++        'ہ' => ['ﮦ', 'ﮧ', 'ﮨ', 'ﮩ'],
++        'ۅ' => ['ﯠ', 'ﯡ', 'ۅ', 'ۅ'],
++        'ۆ' => ['ﯙ', 'ﯚ', 'ۆ', 'ۆ'],
++        'ۇ' => ['ﯗ', 'ﯘ', 'ۇ', 'ۇ'],
++        'ۈ' => ['ﯛ', 'ﯜ', 'ۈ', 'ۈ'],
++        'ۉ' => ['ﯢ', 'ﯣ', 'ۉ', 'ۉ'],
++        'ۋ' => ['ﯞ', 'ﯟ', 'ۋ', 'ۋ'],
++        'ی' => ['ﯼ', 'ﯽ', 'ﯾ', 'ﯿ'],
++        'ې' => ['ﯤ', 'ﯥ', 'ﯦ', 'ﯧ'],
++        'ے' => ['ﮮ', 'ﮯ', 'ے', 'ے'],
++        'ۓ' => ['ﮰ', 'ﮱ', 'ۓ', 'ۓ'],
++        _ => [c; 4],
++    }
++}
++
++fn joins(c: char, forward: bool) -> bool {
++    let f = forms(c);
++    c == '\u{200d}' || c == 'ـ' || f[if forward { 2 } else { 1 }] != c
++}
++
++fn hidden(c: char) -> bool {
++    matches!(c, '\u{061c}' | '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
++}
++
++fn mirror(c: char) -> char {
++    match c {
++        '(' => ')', ')' => '(',
++        '[' => ']', ']' => '[',
++        '{' => '}', '}' => '{',
++        '<' => '>', '>' => '<',
++        '«' => '»', '»' => '«',
++        '‹' => '›', '›' => '‹',
++        _ => c,
++    }
++}
++
++/// Each visual character carries its original logical character index for highlighting.
++fn line(s: &str, offset: usize, out: &mut Vec<(char, usize)>) {
++    if !has_rtl(s) {
++        out.extend(s.chars().enumerate().filter(|&(_, c)| !hidden(c)).map(|(i, c)| (c, offset + i)));
++        return;
++    }
++    let bidi = BidiInfo::new(s, None);
++    let chars: Vec<char> = s.chars().collect();
++    let mut shaped = chars.clone();
++    let mut prev = None;
++    for (i, &c) in chars.iter().enumerate() {
++        // Vowel marks and other combining marks don't break joining.
++        if bidi_class(c) == BidiClass::NSM {
++            continue;
++        }
++        let f = forms(c);
++        if f[1] != c {
++            let from = prev.is_some_and(|p| joins(p, true));
++            let to = joins(c, true) && chars[i + 1..].iter().copied().find(|&n| bidi_class(n) != BidiClass::NSM).is_some_and(|n| joins(n, false));
++            shaped[i] = f[usize::from(from) + 2 * usize::from(to)];
++        }
++        prev = Some(c);
++    }
++    let mut start = 0;
++    for p in &bidi.paragraphs {
++        let levels = bidi.reordered_levels(p, p.range.clone());
++        let mut logical = Vec::new();
++        for (byte, cluster) in s[p.range.clone()].grapheme_indices(true) {
++            let n = cluster.chars().count();
++            logical.push((levels[p.range.start + byte], start..start + n));
++            start += n;
++        }
++        let order = BidiInfo::reorder_visual(&logical.iter().map(|(l, _)| *l).collect::<Vec<_>>());
++        for v in order {
++            let (level, range) = &logical[v];
++            for i in range.clone() {
++                if !hidden(shaped[i]) {
++                    out.push((if level.is_rtl() { mirror(shaped[i]) } else { shaped[i] }, offset + i));
++                }
++            }
++        }
++    }
++}
++
++fn path(s: &str, out: &mut Vec<(char, usize)>) {
++    let mut offset = 0;
++    for part in s.split_inclusive('/') {
++        let item = part.strip_suffix('/').unwrap_or(part);
++        let len = item.chars().count();
++        let suffix = item.rsplit_once('.').filter(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric()));
++        if let Some((stem, ext)) = suffix.filter(|(stem, _)| rtl(stem)) {
++            let split = offset + len - ext.len() - 1;
++            out.push(('.', split));
++            line(ext, split + 1, out);
++            line(stem, offset, out);
++        } else {
++            line(item, offset, out);
++        }
++        if item.len() < part.len() {
++            out.push(('/', offset + len));
++        }
++        offset += part.chars().count();
++    }
++}
++
++pub fn visual_with_hits(s: &str, logical_hits: &[u32], is_path: bool) -> (String, Vec<u32>) {
++    if s.is_ascii() {
++        return (s.to_string(), logical_hits.to_vec());
++    }
++    let mut rendered = Vec::new();
++    if is_path {
++        path(s, &mut rendered);
++    } else {
++        line(s, 0, &mut rendered);
++    }
++    let hits = rendered.iter().enumerate().filter(|(_, (_, i))| logical_hits.binary_search(&(*i as u32)).is_ok()).map(|(i, _)| i as u32).collect();
++    (rendered.into_iter().map(|(c, _)| c).collect(), hits)
++}
++
++pub fn text(s: &str) -> String {
++    visual_with_hits(s, &[], false).0
++}
++
++pub fn filename(s: &str) -> String {
++    visual_with_hits(s, &[], true).0
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn visual_persian_forms_and_order_with_latin_numbers_and_brackets() {
++        assert_eq!(text("سلام دنیا"), "ﺎﯿﻧﺩ ﻡﺎﻠﺳ");
++        assert_eq!(text("سلام (Qwen 123) دنیا"), "ﺎﯿﻧﺩ (Qwen 123) ﻡﺎﻠﺳ");
++        assert_eq!(text("Hello 123 | 世界"), "Hello 123 | 世界");
++    }
++
++    #[test]
++    fn filename_keeps_extension_and_folder_order_and_hits_follow_characters() {
++        let (p, h) = visual_with_hits("docs/سلام 12.md", &[5, 6, 12, 14], true);
++        assert_eq!(p, "docs/.md12 ﻡﺎﻠﺳ");
++        assert_eq!(h, [5, 7, 13, 14]);
++        assert_eq!(filename("foo/bar.md"), "foo/bar.md");
++    }
++
++    #[test]
++    fn diacritics_remain_with_their_letter_and_nonjoiners_dont_leak() {
++        assert_eq!(text("بَپ"), "ﭗﺑَ");
++        assert_eq!(text("ب\u{200c}پ"), "ﭖﺏ");
++    }
++}
