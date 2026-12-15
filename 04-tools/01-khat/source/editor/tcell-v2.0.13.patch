@@ -1,5 +1,5 @@
 diff --git a/tscreen.go b/tscreen.go
-index f5849f2..6a0c0fa 100644
+index f5849f2..2b6da03 100644
 --- a/tscreen.go
 +++ b/tscreen.go
 @@ -196,6 +196,12 @@ func (t *tScreen) Init() error {
@@ -15,18 +15,33 @@ index f5849f2..6a0c0fa 100644
  	t.TPuts(ti.HideCursor)
  	t.TPuts(ti.EnableAcs)
  	t.TPuts(ti.Clear)
-@@ -505,6 +511,10 @@ func (t *tScreen) prepareKeys() {
+@@ -505,6 +511,25 @@ func (t *tScreen) prepareKeys() {
  	}
  
  	t.prepareXtermModifiers()
 +	if khatChrome() {
 +		t.prepareKeyMod(KeyLeft, ModAlt, "\x1b[1;3D")
 +		t.prepareKeyMod(KeyRight, ModAlt, "\x1b[1;3C")
++		for _, arrow := range []struct {
++			key Key
++			end string
++		}{
++			{KeyUp, "A"}, {KeyDown, "B"}, {KeyRight, "C"}, {KeyLeft, "D"},
++		} {
++			t.prepareKeyMod(arrow.key, ModShift, "\x1b[1;2"+arrow.end)
++			t.prepareKeyMod(arrow.key, ModAlt|ModShift, "\x1b[1;4"+arrow.end)
++			t.prepareKeyMod(arrow.key, ModMeta, "\x1b[1;9"+arrow.end)
++			t.prepareKeyMod(arrow.key, ModMeta|ModShift, "\x1b[1;10"+arrow.end)
++		}
++		t.prepareKeyMod(KeyHome, ModCtrl, "\x1b[1;5H")
++		t.prepareKeyMod(KeyEnd, ModCtrl, "\x1b[1;5F")
++		t.prepareKeyMod(KeyHome, ModCtrl|ModShift, "\x1b[1;6H")
++		t.prepareKeyMod(KeyEnd, ModCtrl|ModShift, "\x1b[1;6F")
 +	}
  
  outer:
  	// Add key mappings for control keys.
-@@ -545,6 +555,12 @@ func (t *tScreen) finish() {
+@@ -545,6 +570,12 @@ func (t *tScreen) finish() {
  	t.TPuts(ti.ShowCursor)
  	t.TPuts(ti.AttrOff)
  	t.TPuts(ti.Clear)
@@ -39,7 +54,7 @@ index f5849f2..6a0c0fa 100644
  	t.TPuts(ti.ExitCA)
  	t.TPuts(ti.ExitKeypad)
  	t.TPuts(ti.TParm(ti.MouseMode, 0))
-@@ -1546,6 +1562,14 @@ func (t *tScreen) collectEventsFromInput(buf *bytes.Buffer, expire bool) []Event
+@@ -1546,6 +1577,14 @@ func (t *tScreen) collectEventsFromInput(buf *bytes.Buffer, expire bool) []Event
  			partials++
  		}
  

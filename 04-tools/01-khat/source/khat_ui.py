@@ -31,6 +31,7 @@ HTML={".html",".htm"}
 TABULAR={".csv",".tsv"}
 
 GITHUB="https://github.com/pouyaxbr"
+VERSION=os.environ.get("KHAT_VERSION","1.0.1")
 MENU_KEY=b"\x1c"; MENU_LABEL="Ctrl+\\"
 RETURN_MENU=os.environ.get("KHAT_MENU_ACTIVE")=="1"
 NERD=os.environ.get("TERM_PROGRAM","").lower()=="ghostty" and os.environ.get("KHAT_PLAIN_ICONS")!="1"
@@ -745,10 +746,13 @@ class UI:
    for y in range(1,r+1):row(y)
    band(1,"خط")
    top=max(2,(r-23)//2)
+   compact=r<16
    if self.logo and r>=24 and GRAPHICS:
     lw=29;lh=8
     image=("logo",self.logo,LOGOID,(c-lw)//2+1,top,lw,lh)
     title=top+lh+1
+   elif compact:
+    title=3
    else:
     center(top+1,"━━  KHAT  ━━",VIOLET);title=top+3
    center(title,"خط",VIOLET+";1")
@@ -756,18 +760,27 @@ class UI:
    self.landing_hits=[]
    modes=(("۱  خط گرد","مرور و پیش‌نمایش فایل‌ها"),("۲  خط نگار","ویرایش مستقیم متن"))
    card=min(23,(c-4)//2);left=(c-(2*card+4))//2+1;right=left+card+4
+   card_y=title+(3 if compact else 4)
    for i,((t,desc),x) in enumerate(zip(modes,(right,left))):
     style=(PICK+";"+MINT+";1") if i==self.option else MUTED
-    put(title+4,x,visual(t).center(card),style,card)
+    put(card_y,x,visual(t).center(card),style,card)
     desc=visual(desc)
-    put(title+5,x+max(0,(card-cells(desc))//2),desc,FAINT+";"+MUTED,card)
-    self.landing_hits.extend(((i,title+4,x,x+card-1),(i,title+5,x,x+card-1)))
-   if r>=17:
-    y=r-3;label=" GitHub ↗ ";author=visual("توسعه داده شده توسط پویا بهرامی")
-    x=max(2,(c-cells(label)-cells(author)-2)//2+1)
-    put(y,x+cells(label)+2,author,MUTED)
-    s+=f"{ESC}]8;;{GITHUB}{ST}"+at(y,x,label,BAR+";"+MINT+";1",cells(label))+f"{ESC}]8;;{ST}"
-    self.credit_hit=(y,x,x+cells(label)-1)
+    put(card_y+1,x+max(0,(card-cells(desc))//2),desc,FAINT+";"+MUTED,card)
+    self.landing_hits.extend(((i,card_y,x,x+card-1),(i,card_y+1,x,x+card-1)))
+   version_y=r-3 if not compact else r-2
+   credit_y=version_y-1
+   author=visual("توسعه داده شده توسط پویا بهرامی")
+   label=" GitHub ↗ "
+   if credit_y>card_y+1:
+    if cells(label)+cells(author)+4<=c:
+     x=max(2,(c-cells(label)-cells(author)-2)//2+1)
+     put(credit_y,x+cells(label)+2,author,MUTED)
+     s+=f"{ESC}]8;;{GITHUB}{ST}"+at(credit_y,x,label,BAR+";"+MINT+";1",cells(label))+f"{ESC}]8;;{ST}"
+     self.credit_hit=(credit_y,x,x+cells(label)-1)
+    else:
+     center(credit_y,"توسعه داده شده توسط پویا بهرامی",MUTED)
+   if version_y>card_y+1:
+    center(version_y,"نسخه: "+VERSION,FAINT+";"+MUTED)
    keys=[("← → / ↑ ↓","انتخاب"),("Enter","باز کردن"),("?","راهنما")]
    if self.menu_return or RETURN_MENU:keys.append(("Esc","بازگشت"))
    ribbon(keys+[("Ctrl+Q",quit_label)])

@@ -204,9 +204,18 @@ index 9a5cb86..760e009 100644
  		switch val := v.(type) {
  		case string:
 diff --git a/internal/action/bufpane.go b/internal/action/bufpane.go
-index 3f0c4b1..6668a61 100644
+index 3f0c4b1..d27bc31 100644
 --- a/internal/action/bufpane.go
 +++ b/internal/action/bufpane.go
+@@ -461,7 +461,7 @@ func (h *BufPane) HandleEvent(event tcell.Event) {
+ 	case *tcell.EventKey:
+ 		ke := keyEvent(e)
+ 
+-		done := h.DoKeyEvent(ke)
++		done := h.handleKhatMotion(e) || h.DoKeyEvent(ke)
+ 		if !done && e.Key() == tcell.KeyRune {
+ 			h.DoRuneInsert(e.Rune())
+ 		}
 @@ -818,6 +818,8 @@ var BufKeyActions = map[string]BufKeyAction{
  	"CommandMode":               (*BufPane).CommandMode,
  	"ToggleOverwriteMode":       (*BufPane).ToggleOverwriteMode,
@@ -738,6 +747,152 @@ index 0000000..6fda1e9
 +	b := buffer.NewHighlightSnapshot(args[0], data, warn)
 +	return json.NewEncoder(os.Stdout).Encode(display.KhatHighlight(b, cols, rows))
 +}
+diff --git a/internal/action/khat_motion.go b/internal/action/khat_motion.go
+new file mode 100644
+index 0000000..def7370
+--- /dev/null
++++ b/internal/action/khat_motion.go
+@@ -0,0 +1,140 @@
++package action
++
++import (
++	"os"
++
++	"github.com/micro-editor/tcell/v2"
++	"github.com/zyedidia/micro/v2/internal/buffer"
++	"github.com/zyedidia/micro/v2/internal/display"
++	"github.com/zyedidia/micro/v2/internal/util"
++)
++
++// Exact chord handlers are Khat-only; never steal Ctrl-A/E, which some
++// terminals also emit for Cmd-arrows and which existing editor actions use.
++func (h *BufPane) handleKhatMotion(e *tcell.EventKey) bool {
++	if os.Getenv("KHAT_EDITOR_CHROME") != "1" || h.Buf.Type.Kind != buffer.BTDefault.Kind {
++		return false
++	}
++	w, ok := h.BWindow.(*display.BufWindow)
++	if !ok {
++		return false
++	}
++	mod := e.Modifiers()
++	selection := mod&tcell.ModShift != 0
++	base := mod &^ tcell.ModShift
++	dir := 0
++	motion := ""
++	switch e.Key() {
++	case tcell.KeyUp, tcell.KeyDown:
++		if base != tcell.ModMeta {
++			return false
++		}
++		motion = "file"
++		dir = -1
++		if e.Key() == tcell.KeyDown {
++			dir = 1
++		}
++	case tcell.KeyLeft, tcell.KeyRight:
++		dir = -1
++		if e.Key() == tcell.KeyRight {
++			dir = 1
++		}
++		switch {
++		case base == tcell.ModMeta:
++			motion = "edge"
++		case selection && base == tcell.ModNone:
++			motion = "character"
++		case selection && base == tcell.ModAlt:
++			motion = "word"
++		case base == tcell.ModNone:
++			// Collapse an existing RTL selection on the visibly correct side.
++			c := h.Buf.GetActiveCursor()
++			if !c.HasSelection() || c.CurSelection[0].Y != c.CurSelection[1].Y {
++				return false
++			}
++			if _, rtl := w.RTLStep(c.Loc, dir); !rtl {
++				return false
++			}
++			motion = "collapse"
++		default:
++			return false
++		}
++	case tcell.KeyHome, tcell.KeyEnd:
++		if base != tcell.ModCtrl && base != tcell.ModNone {
++			return false
++		}
++		motion = "edge"
++		if base == tcell.ModCtrl {
++			motion = "file"
++		}
++		dir = -1
++		if e.Key() == tcell.KeyEnd {
++			dir = 1
++		}
++	default:
++		return false
++	}
++	for _, c := range h.Buf.GetCursors() {
++		old, next := c.Loc, c.Loc
++		switch motion {
++		case "collapse":
++			if !c.HasSelection() {
++				continue
++			}
++			a, b := c.CurSelection[0], c.CurSelection[1]
++			if a.Y == b.Y && (w.VLocFromLoc(b).VisualX-w.VLocFromLoc(a).VisualX)*dir > 0 {
++				next = b
++			} else {
++				next = a
++			}
++		case "character":
++			if l, rtl := w.RTLStep(old, dir); rtl {
++				next = l
++			} else if dir < 0 {
++				c.Left()
++				next = c.Loc
++			} else {
++				c.Right()
++				next = c.Loc
++			}
++		case "word":
++			if l, rtl := w.RTLWordStep(old, dir); rtl {
++				next = l
++			} else if dir < 0 {
++				c.WordLeft()
++				next = c.Loc
++			} else {
++				c.WordRight()
++				next = c.Loc
++			}
++		case "edge":
++			if l, rtl := w.RTLLineEdge(old, dir); rtl {
++				next = l
++			} else {
++				next.X = 0
++				if dir > 0 {
++					next.X = util.CharacterCount(h.Buf.LineBytes(old.Y))
++				}
++			}
++		case "file":
++			next = h.Buf.Start()
++			if dir > 0 {
++				next = h.Buf.End()
++			}
++		}
++		if selection {
++			if !c.HasSelection() {
++				c.OrigSelection[0] = old
++			}
++			c.GotoLoc(next)
++			c.SelectTo(next)
++		} else {
++			c.ResetSelection()
++			c.GotoLoc(next)
++		}
++	}
++	h.Buf.HasSuggestions = false
++	h.Bindings().ResetEvents()
++	h.Relocate()
++	return true
++}
 diff --git a/internal/action/khatmenu.go b/internal/action/khatmenu.go
 new file mode 100644
 index 0000000..113a308
@@ -1002,10 +1157,10 @@ index 0000000..b3fc008
 +}
 diff --git a/internal/display/rtl.go b/internal/display/rtl.go
 new file mode 100644
-index 0000000..1fed4e5
+index 0000000..9523a95
 --- /dev/null
 +++ b/internal/display/rtl.go
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,242 @@
 +package display
 +
 +import (
@@ -1050,7 +1205,7 @@ index 0000000..1fed4e5
 +	}
 +	if os.Getenv("KHAT_EDITOR_PREVIEW") != "" {
 +		switch strings.ToLower(filepath.Ext(b.Path)) {
-+		case ".csv", ".tsv", ".htm", ".html", ".mdx", ".qmd", ".livemd", ".mkd", ".mdown":
++		case ".csv", ".tsv", ".svg", ".htm", ".html", ".mdx", ".qmd", ".livemd", ".mkd", ".mdown":
 +			return true
 +		}
 +	}
@@ -1074,6 +1229,21 @@ index 0000000..1fed4e5
 +		return loc, false
 +	}
 +	return buffer.Loc{X: layout.wordStep(loc.X, delta), Y: loc.Y}, true
++}
++
++// RTLLineEdge resolves a physical line edge to an editable logical position.
++func (w *BufWindow) RTLLineEdge(loc buffer.Loc, delta int) (buffer.Loc, bool) {
++	l := w.rtlLayout(loc.Y)
++	if l == nil || loc.X < 0 || loc.X >= len(l.caret) {
++		return loc, false
++	}
++	best := loc.X
++	for i, col := range l.caret {
++		if (col-l.caret[best])*delta > 0 {
++			best = i
++		}
++	}
++	return buffer.Loc{X: best, Y: loc.Y}, true
 +}
 +
 +func (line *rtlLine) wordStep(index, delta int) int {
@@ -1191,8 +1361,11 @@ index 0000000..1fed4e5
 +	x := 0
 +	endCol := width
 +	if base.IsRtl() {
-+		x = cols - width
-+		endCol = x - 1
++		// A terminal bar paints on the left edge of its cell. Reserve one
++		// trailing cell so a logical insertion before the rightmost RTL
++		// glyph is painted on that glyph's right edge, not within the word.
++		x = cols - width - 1
++		endCol = x
 +	}
 +	for i := range layout.hit {
 +		layout.hit[i] = len(glyphs)
@@ -1205,6 +1378,9 @@ index 0000000..1fed4e5
 +		g.col = x
 +		g.r = v.Str[vi]
 +		layout.caret[idx] = x
++		if v.EmbeddingLevels[idx]&1 != 0 {
++			layout.caret[idx] += g.width
++		}
 +		if g.width == 0 {
 +			if x >= cols {
 +				layout.caret[idx] = cols - 1
@@ -1217,14 +1393,22 @@ index 0000000..1fed4e5
 +		}
 +		x += g.width
 +	}
++	// A mixed-direction boundary can have two logical positions at one
++	// physical seam. Mouse hit-testing chooses a consistent valid position
++	// there; logical buffer order doesn't change.
++	for i, col := range layout.caret {
++		if col >= 0 && col < len(layout.hit) {
++			layout.hit[col] = i
++		}
++	}
 +	return layout
 +}
 diff --git a/internal/display/rtl_test.go b/internal/display/rtl_test.go
 new file mode 100644
-index 0000000..503334a
+index 0000000..efe5697
 --- /dev/null
 +++ b/internal/display/rtl_test.go
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,99 @@
 +package display
 +
 +import (
@@ -1252,11 +1436,11 @@ index 0000000..503334a
 +		t.Fatalf("visual text = %q", s)
 +	}
 +	for i, x := range l.caret {
-+		if i != l.hit[x] {
++		if l.caret[l.hit[x]] != x {
 +			t.Fatalf("logical %d → visual %d → logical %d", i, x, l.hit[x])
 +		}
 +	}
-+	if l.caret[0] != 64 || l.caret[len(l.caret)-1] >= l.glyphs[0].col {
++	if l.caret[0] != 64 || l.caret[len(l.caret)-1] != l.glyphs[0].col {
 +		t.Fatalf("RTL edges = %v", l.caret)
 +	}
 +	mixed := planRTL([]byte("First: سلام 123."), 50)
@@ -1282,7 +1466,7 @@ index 0000000..503334a
 +		t.Fatal("long RTL line did not retain its map and mixed text")
 +	}
 +	for i, x := range l.caret {
-+		if i != l.hit[x] {
++		if l.caret[l.hit[x]] != x {
 +			t.Fatalf("logical %d → visual %d → logical %d", i, x, l.hit[x])
 +		}
 +	}
@@ -1311,6 +1495,17 @@ index 0000000..503334a
 +		if i := l.wordStep(least, 1); l.caret[i]-l.caret[least] < 2 {
 +			t.Fatalf("%q: right word step did not pass the word", text)
 +		}
++	}
++}
++
++func TestKHATBarAtTrueRTLLeadingEdge(t *testing.T) {
++	l := planRTL([]byte("سلام"), 12)
++	last := l.glyphs[len(l.glyphs)-1]
++	if l.caret[0] != last.col+last.width || l.caret[0] != 11 {
++		t.Fatalf("bar not at right insertion boundary: caret=%v glyph=%+v", l.caret, last)
++	}
++	if l.caret[len(l.caret)-1] != l.glyphs[0].col {
++		t.Fatal("terminal line end isn't immediately before leftmost glyph")
 +	}
 +}
 diff --git a/runtime/colorschemes/ghostty-palette-latte.micro b/runtime/colorschemes/ghostty-palette-latte.micro

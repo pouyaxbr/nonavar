@@ -1,0 +1,28 @@
+#!/bin/sh
+# Package-local input adapter; does not use or change Micro's own settings.
+set -eu
+editor_home=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+config=${MICRO_RTL_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/khat/editor}
+if [ ! -d "$config" ]; then
+  (umask 077; mkdir -p -- "$config")
+fi
+case "${1:-}" in
+  --raw) shift ;;
+  --from-preview) shift; export MICRO_RTL_PARENT_MDD=1 ;;
+esac
+export MICRO_RTL=1
+if [ -n "${MICRO_RTL_MDD:-}" ] && [ -x "$MICRO_RTL_MDD" ]; then
+    export MICRO_RTL_VIEWER=$MICRO_RTL_MDD
+fi
+if [ "${TERM_PROGRAM:-}" = ghostty ]; then
+    export MICRO_RTL_GHOSTTY_PALETTE=1
+    if [ -z "${MICRO_RTL_BAR_STYLE:-}" ] && [ -x /usr/bin/defaults ]; then
+        if [ "$(/usr/bin/defaults read -g AppleInterfaceStyle 2>/dev/null || true)" = Dark ]; then
+            export MICRO_RTL_BAR_STYLE=mocha
+        else
+            export MICRO_RTL_BAR_STYLE=latte
+        fi
+    fi
+fi
+exec "$editor_home/micro-rtl-bin" -config-dir "$config" "$@"
+

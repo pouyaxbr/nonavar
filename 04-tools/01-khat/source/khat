@@ -3,12 +3,24 @@
 set -eu
 
 version=1.0.1
-stage=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-KHAT_MAIN_MENU=${KHAT_UI_STAGE_SELF:-$stage/khat}
-if [ -z "${KHAT_UI_FILE:-}" ] && [ -f "$stage/khat_ui.py" ]; then
-    export KHAT_UI_FILE=$stage/khat_ui.py
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+stage=$script_dir
+if [ "${script_dir##*/}" = bin ] && [ -f "$script_dir/../libexec/khat_ui.py" ]; then
+    stage=$(CDPATH='' cd -- "$script_dir/.." && pwd -P)
 fi
-export KHAT_MAIN_MENU
+KHAT_MAIN_MENU=${KHAT_UI_STAGE_SELF:-$script_dir/khat}
+if [ -z "${KHAT_UI_FILE:-}" ]; then
+    if [ -f "$stage/khat_ui.py" ]; then
+        export KHAT_UI_FILE=$stage/khat_ui.py
+    elif [ -f "$stage/libexec/khat_ui.py" ]; then
+        export KHAT_UI_FILE=$stage/libexec/khat_ui.py
+    fi
+fi
+if [ -z "${KHAT_LOGO:-}" ] && [ -f "$stage/share/logo.png" ]; then
+    export KHAT_LOGO=$stage/share/logo.png
+fi
+KHAT_VERSION=$version
+export KHAT_MAIN_MENU KHAT_VERSION
 polished=$HOME/.local/opt/khat/bin/khat-nama
 if [ -x "$stage/bin/khat-nama" ]; then polished=$stage/bin/khat-nama; fi
 preferred=$HOME/.local/opt/khat/bin/mdd
@@ -21,7 +33,10 @@ elif [ -f "$preferred" ] && [ -x "$preferred" ]; then
 else
     viewer=$HOME/.local/opt/mddog-rtl-v3/mdd
 fi
-raw=${KHAT_RAW:-$HOME/.local/bin/micro-rtl-raw}
+stage_raw=$stage/editor/khat-editor
+default_raw=$HOME/.local/bin/micro-rtl-raw
+if [ -x "$stage_raw" ] && [ -x "$stage/editor/micro-rtl-bin" ]; then default_raw=$stage_raw; fi
+raw=${KHAT_RAW:-$default_raw}
 raw_fallback=$HOME/.local/bin/micro-rtl
 
 usage() {
@@ -57,7 +72,7 @@ REQUIREMENTS
   The menu and file browser need Python 3.9+ (Apple Command Line Tools provides
   /usr/bin/python3; set KHAT_PYTHON to use another Python executable).
   Rich graphics depend on the terminal; other terminals use a live text view.
-  A Nerd Font is optional. The prebuilt companions need neither Cargo nor Go.
+  A Nerd Font is optional. The macOS arm64 package bundles both companions.
 HELP
 }
 
@@ -146,7 +161,7 @@ ui() {
         python=$(command -v python3 || :)
         [ "$python" != /usr/bin/python3 ] || [ "$(uname -s)" != Darwin ] || python=
     fi
-    if [ -n "$python" ] && [ -f "$uifile" ] && "$python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    if [ -n "$python" ] && [ -f "$uifile" ] && "$python" -B -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
         exec "$python" -B "$uifile" "$@"
     fi
     fail "The main menu and browser require Python 3.9+. Choose an installed Python with KHAT_PYTHON or install Apple Command Line Tools."

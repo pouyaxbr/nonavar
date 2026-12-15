@@ -20,3 +20,18 @@ CGO_ENABLED=0 go build -trimpath -o micro-rtl-bin ./cmd/micro
 ```
 
 این فایل اجرایی فقط ادیتور است؛ برای رفت‌وبرگشت با خط‌نما، لانچر خط متغیر `KHAT_EDITOR_PREVIEW` را به مسیر خودش تنظیم می‌کند.
+
+## کلیدهای Command در Ghostty (اختیاری)
+
+خود خط‌نگار دنباله‌های Command را می‌فهمد؛ Ghostty به‌صورت پیش‌فرض چندتا از آن‌ها را برای جابه‌جایی بین پرامپت‌ها نگه می‌دارد. `Home/End` برای لبهٔ خط و `Ctrl+Home/End` برای ابتدا/انتهای فایل (با Shift برای انتخاب) بدون تغییر Ghostty کار می‌کنند. این نمونه را **فقط در یک پروفایل/اجرای جدا که مخصوص خط است** فعال کنید؛ گذاشتنش در تنظیمات سراسری Ghostty، میان‌برهای قبلی پوسته و دیگر برنامه‌های ترمینالی را هم عوض می‌کند.
+
+```ini
+keybind = super+arrow_left=csi:1;9D
+keybind = super+arrow_right=csi:1;9C
+keybind = super+arrow_up=csi:1;9A
+keybind = super+arrow_down=csi:1;9B
+keybind = super+shift+arrow_left=csi:1;10D
+keybind = super+shift+arrow_right=csi:1;10C
+keybind = super+shift+arrow_up=csi:1;10A
+keybind = super+shift+arrow_down=csi:1;10B
+```

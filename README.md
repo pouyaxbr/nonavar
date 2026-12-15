@@ -4,9 +4,13 @@
 
 نو نوار ترمینال رو از جایی که فقط توش دستور می‌زنی، به میز کارت تبدیل می‌کنه. همه چی دم دسته، خوندن و ویرایش کردن راحته و فاصله گشت‌وگذار تا پیدا کردن کمه...
 
-~~~text
-A fresh look for your terminal. Fewer keystrokes, more done.
-~~~
+<p align="center"><em>A fresh look for your terminal. Fewer keystrokes, more done.</em></p>
+
+<p align="center" dir="rtl">
+  <a href="#start"><kbd>⚡ شروع سریع</kbd></a> &nbsp;
+  <a href="#stations"><kbd>🧭 ایستگاه‌ها</kbd></a> &nbsp;
+  <a href="https://github.com/pouyaxbr/nonavar/releases"><kbd>✦ تازه‌های نسخه</kbd></a>
+</p>
 
 ## کار همون کاره، راهش کوتاه‌تره
 
@@ -23,6 +27,8 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 </details>
 </blockquote>
 
+<a name="stations"></a>
+
 ## 🧭 از کجا شروع کنم؟
 
 | ایستگاه | اینجا چی داریم؟ | راهنما |
@@ -33,14 +39,20 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 | **۰۴ - ابزارها** | ابزارهایی که خودمون می‌سازیم و نگه می‌داریم. | [همه ابزارها](04-tools/README.md) |
 
 
+<a name="start"></a>
+
 ## ⚡ یه شروع تمیز و راحت
 
-<p dir="rtl" align="right">این باکس رو کپی کن و توی ترمینال بزن.</p>
+<p dir="rtl" align="right">این راه برای مک Apple Siliconـه. بعد از عمومی شدن ریپو، این باکس رو توی ترمینال بزن.</p>
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
+نصب کامل به‌ترتیب از چهار ایستگاه می‌گذره. تا وقتی بستهٔ مستقل خط منتشر نشده، روی مک تازه بخش ابزارها کامل نمی‌شه. برای نصب تکی یا نصب یک ایستگاه، از جدول بالا برو سراغ همون راهنما.
+
 ---
+
+<p dir="rtl" align="right">بعد از انتشار اولین نسخه، برای خبر گرفتن از نسخه‌های تازه بالای ریپو <kbd>Watch</kbd> → <kbd>Custom</kbd> → <kbd>Releases</kbd> رو بزن.</p>
 
 > ✦ ساخته شده توسط [پویا بهرامی](https://github.com/pouyaxbr)
