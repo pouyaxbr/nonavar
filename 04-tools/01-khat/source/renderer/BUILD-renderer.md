@@ -1,11 +1,14 @@
-# KHAT 1.0.1 renderer build notes
+# Build the Khat reader
 
-From an environment with Rust/Cargo and the platform build dependencies for mddog, use the public mddog checkout at commit 09d04b55628b857e7b4c6f6e43645816ce07b1b8:
-https://github.com/qu8n/mddog/tree/09d04b55628b857e7b4c6f6e43645816ce07b1b8
+On Apple Silicon, use Rust/Cargo and the platform build dependencies for [mddog 1.15.1 at `09d04b55628b857e7b4c6f6e43645816ce07b1b8`](https://github.com/qu8n/mddog/tree/09d04b55628b857e7b4c6f6e43645816ce07b1b8). From that checkout:
 
-Apply the local source patch using `git apply /path/to/mddog-1.0.1.patch`, then build with `cargo build --release --locked --bin mdd`. The stage's executable name is `bin/khat-nama`. This was built with the locked dependencies on Apple Silicon; the separate editor build is documented with its own source. The upstream MIT license in this folder applies to mddog. Other dependencies retain their respective licenses and notices, including the MPL-2.0-covered nucleo-matcher; distribute the required notices and relevant source access when packaging a binary. This repository source snapshot is not a downloadable release.
+```sh
+git apply /path/to/mddog-1.0.1.patch
+cargo build --release --locked --bin mdd
+```
 
-The launcher/UI need Python 3.9+ in a POSIX terminal. For static SVG, install the locally built viewer companion at `bin/khat-nama` alongside the launcher; no SVG converter needs to be downloaded at runtime. Unsupported graphics terminals use text/metadata and can still open SVG source using `e` when the editor companion is present. SVG thumbnails are bounded and omit active elements or external resources. HTML is shown as syntax-colored source, not a rendered web page. The viewer path is configurable with `KHAT_MDD`; the editor runtime uses its existing scoped launcher and the configured editor companion.
+Stage `target/release/mdd` as `bin/khat-nama` beside the launcher. This build was tested with locked dependencies on Apple Silicon. Keep the upstream MIT license in this directory and the dependencies’ notices, including corresponding source access for the MPL-2.0-covered `nucleo-matcher`. See [editor build instructions](../editor/README.md) and [package verification](../package/README.md).
 
-By default, the letter-shortcut fallbacks correspond to Apple's Persian layout. Use `KHAT_PERSIAN_LAYOUT=isiri` or `KHAT_PERSIAN_LAYOUT=qwerty` for macOS Persian–ISIRI2901 or Persian–QWERTY when the terminal does not report its base-layout key. Arrow keys, Enter, Esc, and Control shortcuts remain available.
+The UI requires Python 3.9+ in a POSIX terminal. Compatible terminals can display bounded static SVG previews without a runtime converter; active elements and external resources are omitted. Otherwise Khat shows text or metadata; `e` opens SVG source if the editor is available. HTML stays syntax-highlighted source. Set `KHAT_MDD` to override the reader path.
 
+Shortcut fallbacks default to Apple's Persian layout. Set `KHAT_PERSIAN_LAYOUT=isiri` or `KHAT_PERSIAN_LAYOUT=qwerty` for macOS Persian–ISIRI2901 or Persian–QWERTY when the terminal does not report its base-layout key. Arrow keys, Enter, Escape, and Control shortcuts remain available.

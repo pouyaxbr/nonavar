@@ -1,9 +1,9 @@
-# خط ۱.۰.۱ · کد منبع
+# Khat 1.0.1 source
 
-این نسخه برای مک Apple Silicon آماده و روی همان معماری با نمونه‌های آزمایشی بررسی شده. این پوشه بستهٔ نصب یا GitHub Release نیست. تا وقتی بستهٔ مستقلِ قابل نصب روی مک تازه ساخته و آزموده نشود، `release.tsv` بدون ورودی می‌ماند.
+Khat 1.0.1 targets Apple Silicon Macs. This directory contains the launcher, Python terminal UI, source patches, and tests. It is not a standalone installer.
 
-- `khat` و فایل‌های پایتون کنار آن راه‌انداز، منو، خط‌گرد و نمایش انواع فایل را می‌سازند.
-- [ساخت موتور خط‌نما](renderer/BUILD-renderer.md) و [ساخت موتور خط‌نگار](editor/README.md) نسخه‌های دقیق بالادست و وصله‌های لازم را ثبت می‌کنند.
-- نسخهٔ محلی روی مک آزمایشی از اجزای ساخته‌شده و پیش‌نیازهای موجود همان مک استفاده می‌کند. کپی کردن این پوشه به‌تنهایی نصب کامل نیست.
+- [Build the reader](renderer/BUILD-renderer.md) and [build the editor](editor/README.md).
+- [Assemble and verify a package](package/README.md); see its [third-party notice](package/NOTICE.md).
+- `tests/` contains regression tests for previews and the rich reader.
 
-روی مک، رسم SVG در پنجرهٔ سازگار به موتور تبدیل تصویر موجود تکیه دارد؛ در صورت عدم امکان، راه باز کردن فایل با سیستم باقی می‌ماند. HTML در این نسخه به‌شکل سورس رنگی نشان داده می‌شود. کلیدهای فارسی در چیدمان Persian اپل و ورودی شبیه‌سازی‌شدهٔ ترمینال بررسی شده‌اند.
+On compatible terminals, Khat renders static SVG with the reader companion. Otherwise, it offers a fallback and can open the file with the system. HTML opens as syntax-highlighted source. Persian shortcuts were checked with Apple’s Persian layout and simulated terminal key input.

@@ -1,12 +1,8 @@
-# خط نگار: ساخت از سورس
+# Build the Khat editor
 
-این دو وصله برای نسخهٔ مشخصِ خط‌نگار هستند، نه یک تغییر در تنظیمات ترمینال یا پوستهٔ کاربر.
+The Khat editor patches [Micro v2.0.15](https://github.com/micro-editor/micro/tree/v2.0.15) at commit `6a62575bcfdf4965f187eedafceb3400316e612b` and `github.com/micro-editor/tcell/v2@v2.0.13`. Retain both upstream licenses in any distribution. The build does not modify user shell or terminal settings.
 
-- پایهٔ ادیتور: [Micro v2.0.15](https://github.com/micro-editor/micro/tree/v2.0.15)، کامیت `6a62575bcfdf4965f187eedafceb3400316e612b`.
-- پایهٔ کلیدخوان ترمینال: ماژول `github.com/micro-editor/tcell/v2@v2.0.13`.
-- نسخه‌های Go و ماژول‌ها را جدا از فایل اجرایی و تنظیمات کاربر نگه دارید. مجوزهای Micro و tcell در ریشهٔ سورس‌های بالادست هستند و در توزیع باید بمانند.
-
-در یک کپی تازه از سورس Micro، با دسترسی به وابستگی‌های Go:
+From a clean Micro checkout with Go dependencies available:
 
 ```sh
 git apply /path/to/micro-v2.0.15.patch
@@ -19,11 +15,11 @@ go test github.com/micro-editor/tcell/v2 -run '^TestKhat'
 CGO_ENABLED=0 go build -trimpath -o micro-rtl-bin ./cmd/micro
 ```
 
-این فایل اجرایی فقط ادیتور است؛ برای رفت‌وبرگشت با خط‌نما، لانچر خط متغیر `KHAT_EDITOR_PREVIEW` را به مسیر خودش تنظیم می‌کند.
+The launcher sets `KHAT_EDITOR_PREVIEW` to its own path for switching between the editor and the reader.
 
-## کلیدهای Command در Ghostty (اختیاری)
+## Optional Command bindings in Ghostty
 
-خود خط‌نگار دنباله‌های Command را می‌فهمد؛ Ghostty به‌صورت پیش‌فرض چندتا از آن‌ها را برای جابه‌جایی بین پرامپت‌ها نگه می‌دارد. `Home/End` برای لبهٔ خط و `Ctrl+Home/End` برای ابتدا/انتهای فایل (با Shift برای انتخاب) بدون تغییر Ghostty کار می‌کنند. این نمونه را **فقط در یک پروفایل/اجرای جدا که مخصوص خط است** فعال کنید؛ گذاشتنش در تنظیمات سراسری Ghostty، میان‌برهای قبلی پوسته و دیگر برنامه‌های ترمینالی را هم عوض می‌کند.
+Ghostty reserves some Command-arrow shortcuts for prompt navigation. Without changing Ghostty, use Home/End for line boundaries, Ctrl+Home/End for document boundaries, and add Shift to select. Apply these overrides only in a dedicated Khat configuration or invocation: changing global Ghostty bindings also affects the shell and other programs.
 
 ```ini
 keybind = super+arrow_left=csi:1;9D
@@ -36,6 +32,6 @@ keybind = super+shift+arrow_up=csi:1;10A
 keybind = super+shift+arrow_down=csi:1;10B
 ```
 
-## کلیدهای فارسی و انگلیسی
+## Persian keyboard input
 
-کلیدهای ویرایش فقط وقتی به حروف معادل نگاشت می‌شوند که ترمینال واقعاً Ctrl را گزارش کند. ترتیب اولویت: کلید فیزیکی گزارش‌شده در CSI-u، چیدمان ANSI «Persian» اپل، سپس مسیر قدیمی ترمینال. نوشتن «ژ»، «؟» و «/» نباید میان‌بر اجرا کند. اگر ترمینال در جواب Ctrl+/ فقط یک «/» بی‌علامت می‌دهد، `Ctrl+_` میان‌بر جایگزین برای کامنت است.
+Editor shortcuts map equivalent letters only when the terminal reports Ctrl. Precedence is the physical key reported in CSI-u, Apple's ANSI Persian layout, then legacy terminal input. Ordinary `ژ`, `؟` and `/` must stay ordinary input. If Ctrl+/ arrives as an unmodified slash, use Ctrl+_ to toggle a comment.
