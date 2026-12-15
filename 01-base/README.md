@@ -2,32 +2,30 @@
 
 # ۰۱ - پایه ترمینال
 
-اینجا پنجره و خط فرمان رو می‌چینیم. فونت و رنگ‌ها سر جاشون می‌آن، مسیرها با Tab کامل می‌شن و خط فرمان بهت می‌گه کجای کاری.
+اینجا پنجره و خط فرمان رو می‌چینیم تا ترمینال هم خوش‌دست‌تر بشه، هم خوش‌قیافه‌تر.
 
 ![یه نگاه به پنجره ترمینال نو نوار](02-ghostty/assets/ghostty-preview.webp)
 
 | چیزی که نصب می‌شه | کاری که انجام می‌ده |
 | :--- | :--- |
-| [Homebrew](01-homebrew/README.md) | برنامه‌ها و ابزارها رو نصب می‌کنه. اول این یکی رو دستی نصب کن. |
+| [Homebrew](01-homebrew/README.md) | برنامه‌ها و ابزارها رو نصب می‌کنه. |
 | [Ghostty](02-ghostty/README.md) | پنجره ترمینال با تم روشن و تیره نو نوار |
-| [فونت و آیکن‌ها](03-fonts/README.md) | Maple Mono NF؛ متن هم‌عرض و آیکن‌های پوشه و شاخه |
+| [فونت و آیکن‌ها](03-fonts-and-icons/README.md) | Maple Mono NF؛ متن هم‌عرض و آیکن‌های پوشه و شاخه |
 | [افزونه‌های Zsh](04-zsh/README.md) | مسیر رو با Tab کامل می‌کنن و موقع تایپ دستور پیشنهاد می‌دن. |
 | [Starship](05-starship/README.md) | مسیر پوشه و وضعیت Git رو کنار خط فرمان نشون می‌ده. |
 
-## 📦 نحوه نصب
-
-اگر هنوز پوشه نو نوار رو نداری، اول دو قدم اول [یه شروع تمیز](../README.md) رو برو.
-
-**۱. اول Homebrew رو نصب کن.** اگه `brew --version` بهت شماره نسخه می‌ده، برو مرحله ۲. وگرنه [دستور نصب Homebrew](01-homebrew/README.md) رو بزن و مراحل همون صفحه رو تموم کن.
-
-**۲. پایه رو با یه دستور نصب کن.** از پوشه اصلی نو نوار اجراش کن:
+## نصب پایه ترمینال
 
 ```bash
-./01-base/install start
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base
 ```
 
-**۳. یه تب تازه باز کن.** نصب‌کننده از فایل‌های تنظیمات فعلی بک‌آپ می‌گیره و خط اتصال نو نوار رو اضافه می‌کنه. [پیش‌فرض‌کردن Ghostty](02-ghostty/README.md) از منوی خود برنامه انجام می‌شه.
+## نصب آسان پیشنهادی
+
+```bash
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
+```
 
 ---
 
-[مرحله بعد: الزامات توسعه →](../02-dev-essentials/README.md)
+<p dir="rtl"><a href="../02-dev-essentials/README.md"><kbd>مرحله بعد: الزامات توسعه</kbd></a></p>

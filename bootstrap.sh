@@ -3,6 +3,9 @@
 set -euo pipefail
 fail() { printf 'NoNavar: %s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)/$(uname -m)" == Darwin/arm64 ]] || fail "Open Terminal on an Apple Silicon Mac to install."
+[[ $# -le 1 ]] || fail "Choose one installation scope."
+scope=${1:-all}
+case "$scope" in all|base|dev|boosters|tools) ;; *) fail "Unknown installation scope: $scope";; esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 /usr/bin/curl -fSL --retry 2 -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/archive/refs/heads/main.tar.gz
@@ -18,4 +21,4 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
   eval "$brew_env"
 fi
 cd "$work/source"
-/bin/bash ./scripts/install.sh start </dev/tty
+/bin/bash ./scripts/install.sh start "$scope" </dev/tty

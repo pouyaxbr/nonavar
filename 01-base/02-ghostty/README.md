@@ -14,7 +14,7 @@
 ./01-base/install start ghostty
 ```
 
-اگه Maple Mono NF رو نداری، [فونت و آیکن‌ها](../03-fonts/README.md) رو هم نصب کن.
+اگه Maple Mono NF رو نداری، [فونت و آیکن‌ها](../03-fonts-and-icons/README.md) رو هم نصب کن.
 
 ## تم رو به Ghostty وصل کن
 
@@ -37,4 +37,4 @@
 
 ---
 
-[مرحله بعد: فونت و آیکن‌ها →](../03-fonts/README.md)
+[مرحله بعد: فونت و آیکن‌ها →](../03-fonts-and-icons/README.md)
