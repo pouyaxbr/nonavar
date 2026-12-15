@@ -12,18 +12,16 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 
 اول فایل مارک‌داون تسک رو می‌خونیم، بعد سورس رو پیدا می‌کنیم، تغییرش می‌دیم و با `git diff` نتیجه رو می‌بینیم. توی نو نوار، همه‌چیز توی همون ترمینال می‌مونه.
 
-<table>
-<tr><td dir="rtl">
+<blockquote dir="rtl">
 <details dir="rtl">
-<summary dir="rtl"><img src="99-assets/terminal-before.svg" width="22" height="20" alt=""> <kbd>قبل</kbd> <strong>ترمینال معمولی</strong></summary>
+<summary dir="rtl" align="right"><img src="99-assets/terminal-before.svg" width="18" height="17" align="middle" alt=""> <kbd>قبل</kbd> <strong>ترمینال معمولی</strong></summary>
 <img src="99-assets/nonavar-before.gif" alt="همون تسک در ترمینال معمولی">
 </details>
 <details dir="rtl">
-<summary dir="rtl"><img src="99-assets/terminal-after.svg" width="22" height="20" alt=""> <kbd>بعد</kbd> <strong>ترمینال نو نوار</strong></summary>
+<summary dir="rtl" align="right"><img src="99-assets/terminal-after.svg" width="18" height="17" align="middle" alt=""> <kbd>بعد</kbd> <strong>ترمینال نو نوار</strong></summary>
 <img src="99-assets/nonavar-after.gif" alt="همون تسک با نو نوار">
 </details>
-</td></tr>
-</table>
+</blockquote>
 
 ## 🧭 از کجا شروع کنم؟
 
@@ -37,9 +35,9 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 
 ## ⚡ یه شروع تمیز
 
-**۱. Homebrew رو آماده کن.** روی مک تازه، دستور رسمی رو از [راهنمای Homebrew](01-base/01-homebrew/README.md) بزن.
+<p dir="rtl" align="right"><strong>۱. اول Homebrew رو آماده کن.</strong> روی مک تازه، دستور رسمی رو از <a href="01-base/01-homebrew/README.md">راهنمای Homebrew</a> بزن.</p>
 
-**۲. نو نوار رو بگیر.** با Git و حسابی که به ریپوی خصوصی دسترسی داره، توی Terminal بزن:
+<p dir="rtl" align="right"><strong>۲. نو نوار رو بگیر.</strong> با Git و حسابی که به ریپوی خصوصی دسترسی داره، توی Terminal بزن:</p>
 
 ```bash
 git clone https://github.com/pouyaxbr/nonavar.git
@@ -48,7 +46,7 @@ cd nonavar
 
 اگه Git نصب نیست، `brew install git` رو بزن. برای روش ورود به ریپوی خصوصی، [راهنمای GitHub](https://docs.github.com/en/get-started/git-basics/about-remote-repositories) رو ببین. اگه از قبل ریپو رو داری، به‌جای کلون دوباره همون پوشه رو باز کن و `git pull --ff-only` بزن.
 
-**۳. نصب کن و راهش بنداز.**
+<p dir="rtl" align="right"><strong>۳. نصب کن و راهش بنداز.</strong></p>
 
 ```bash
 ./install.sh start
