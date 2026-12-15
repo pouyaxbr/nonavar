@@ -4,7 +4,7 @@
 
 ![کاور راهنمای Ghostty](../../assets/ghostty-cover.png)
 
-Ghostty همون پنجره‌ایه که توش کار می‌کنی. [کانفیگ نو نوار](config/ghostty.config) تم روشن و تیره، شفافیت و فاصله‌ها رو یه‌جا می‌چینه.
+Ghostty همون پنجره‌ایه که هر روز توش دستور می‌زنی. [تنظیمات نو نوار](config/ghostty.config) تم روشن و تیره، شفافیت پنجره، فاصله‌ها و آیکن آبی Dock رو مثل کاور بالا می‌چینه.
 
 ## 📦 نحوه نصب
 
@@ -16,7 +16,9 @@ Ghostty همون پنجره‌ایه که توش کار می‌کنی. [کانف
 ./01-base/install start ghostty
 ```
 
-این دستور تم رو به Ghostty وصل می‌کنه و از فایل تنظیماتت بک‌آپ می‌گیره. فایل اصلی می‌مونه؛ گزینه‌های مشترک از قالب نو نوار خونده می‌شن. اگه فونت رو نداری، [فونت و آیکن‌ها](../03-fonts-and-icons/README.md) رو هم نصب کن.
+این دستور Ghostty رو نصب می‌کنه و تنظیمات نو نوار رو بهش وصل می‌کنه. اگه فایل تنظیمات از قبل داشته باشی و لازم باشه تغییر کنه، اول ازش بک‌آپ می‌گیره و خط اتصال رو اضافه می‌کنه؛ بقیه فایل دست‌نخورده می‌مونه. اگر تنظیمی توی هر دو فایل باشه، مقدار نو نوار اعمال می‌شه.
+
+اگر فقط Ghostty رو نصب می‌کنی و Maple Mono NF رو نداری، [راهنمای نصب فونت](../03-fonts-and-icons/README.md) رو هم ببین.
 
 ### نصب کل ایستگاه
 
@@ -40,20 +42,15 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 open -a Ghostty
 ```
 
-اگه قبلاً باز بوده، کامل ببند و دوباره بازش کن تا ظاهر تازه رو ببینی.
+اگه Ghostty از قبل بازه، اول با **⌘Q** کامل ببندش و دوباره بازش کن. حالا تم روشن یا تیره رو مطابق تنظیمات مک می‌بینی؛ آیکن تازه هم توی Dock دیده می‌شه، نه Finder.
 
-## 🖥️ Ghostty رو ترمینال پیش‌فرض کن
+## 🖥️ تنظیمات اختیاری روی مک
 
-توی [Ghostty نسخه ۱.۳ به بعد](https://ghostty.org/docs/install/release-notes/1-3-0)، از منوی **Ghostty → Set Ghostty as Default Terminal App** انتخابش کن. این یه انتخاب جدا توی مک است؛ فایل کانفیگ و نصب‌کننده خودشون عوضش نمی‌کنن.
+نصب‌کننده این سه مورد رو به‌جات عوض نمی‌کنه:
 
-<details dir="rtl">
-<summary dir="rtl">⚡ Quick Terminal و باز شدن موقع ورود</summary>
-
-میان‌بر Quick Terminal توی قالب هست: **Control + کلید بالای Tab**. برای اینکه وقتی مثلاً توی Safari هستی هم کار کنه، Ghostty باید باز باشه و توی **System Settings → Privacy & Security → Accessibility** بهش دسترسی بدی. [راهنمای میان‌برهای Ghostty](https://ghostty.org/docs/config/keybind)
-
-اگه می‌خوای بعد از هر ورود به مک آماده باشه، برو **System Settings → General → Login Items & Extensions → Open at Login**، روی **+** بزن و **Ghostty** رو انتخاب کن. [راهنمای Apple](https://support.apple.com/en-us/guide/mac-help/mh15189/mac)
-
-</details>
+- **ترمینال پیش‌فرض:** توی Ghostty نسخه ۱.۳ به بعد، از منوی **Ghostty → Set Ghostty as Default Terminal App** انتخابش کن. [راهنمای Ghostty](https://ghostty.org/docs/install/release-notes/1-3-0)
+- **Quick Terminal از هر برنامه‌ای:** Ghostty باید باز باشه. از **System Settings → Privacy & Security → Accessibility** بهش دسترسی بده. بعد مثلاً توی Safari، **Ctrl + کلید بک‌تیک** رو بزن؛ روی کیبورد US همون کلید بالای Tabـه. [راهنمای میان‌برهای Ghostty](https://ghostty.org/docs/config/keybind)
+- **باز شدن موقع ورود:** برو به **System Settings → General → Login Items & Extensions → Open at Login**، روی **+** بزن و **Ghostty** رو انتخاب کن. [راهنمای Apple](https://support.apple.com/en-us/guide/mac-help/-mh15189/mac)
 
 ---
 
