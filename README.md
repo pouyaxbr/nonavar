@@ -43,16 +43,19 @@
 
 ## ⚡ یه شروع تمیز و راحت
 
-<p dir="rtl" align="right">این راه برای مک Apple Siliconـه. بعد از عمومی شدن ریپو، این باکس رو توی ترمینال بزن.</p>
+<p dir="rtl" align="right">این باکس رو کپی کن و توی ترمینال بزن.</p>
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
-نصب کامل به‌ترتیب از چهار ایستگاه می‌گذره. تا وقتی بستهٔ مستقل خط منتشر نشده، روی مک تازه بخش ابزارها کامل نمی‌شه. برای نصب تکی یا نصب یک ایستگاه، از جدول بالا برو سراغ همون راهنما.
+<blockquote dir="rtl">
+<p dir="rtl" align="right">بعد از انتشار اولین نسخه، برای خبر گرفتن از نسخه‌های تازه، از بالای ریپو این مسیر رو برو:</p>
+<p dir="ltr" align="right"><kbd>Watch</kbd> → <kbd>Custom</kbd> → <kbd>Releases</kbd></p>
+</blockquote>
+
+<p dir="ltr" align="right"><kbd>⭐ Star</kbd> &nbsp; <kbd>👁 Watch</kbd></p>
 
 ---
-
-<p dir="rtl" align="right">بعد از انتشار اولین نسخه، برای خبر گرفتن از نسخه‌های تازه بالای ریپو <kbd>Watch</kbd> → <kbd>Custom</kbd> → <kbd>Releases</kbd> رو بزن.</p>
 
 > ✦ ساخته شده توسط [پویا بهرامی](https://github.com/pouyaxbr)
