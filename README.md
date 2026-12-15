@@ -35,47 +35,11 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 
 ## ⚡ یه شروع تمیز و راحت
 
-<p dir="rtl" align="right">روی مک Apple Silicon، کل این باکس رو کپی کن، توی Terminal بچسبون و Enter بزن. برای شروع لازم نیست Git نصب کنی یا چیزی کلون کنی.</p>
+<p dir="rtl" align="right">این باکس رو کپی کن و توی ترمینال بزن.</p>
 
 ```bash
-/bin/bash <<'NONAVAR'
-set -e
-if [ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]; then
-  echo 'Open this in Terminal on an Apple Silicon Mac.' >&2; exit 1
-fi
-dest="$HOME/Documents/nonavar"
-if [ -e "$dest" ] || [ -L "$dest" ]; then
-  echo "Already exists; nothing changed: $dest" >&2; exit 1
-fi
-if [ ! -x /opt/homebrew/bin/brew ]; then
-  installer="$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  /bin/bash -c "$installer" </dev/tty
-fi
-brew_env="$(/opt/homebrew/bin/brew shellenv)"
-eval "$brew_env"
-command -v gh >/dev/null 2>&1 || /opt/homebrew/bin/brew install gh </dev/tty
-gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --web --git-protocol https </dev/tty
-work="$(mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
-gh api --hostname github.com repos/pouyaxbr/nonavar/tarball/main > "$work/nonavar.tar.gz"
-mkdir "$work/source"
-/usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
-test -x "$work/source/install.sh"
-mkdir -p "$HOME/Documents"
-if [ -e "$dest" ] || [ -L "$dest" ]; then exit 1; fi
-mv "$work/source" "$dest"
-cd "$dest"
-./install.sh start </dev/tty
-NONAVAR
+installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer"
 ```
-
-اگه [Homebrew](https://brew.sh/) نصب نباشه، نصب‌کننده رسمی باز می‌شه و وسط کار ممکنه تأیید بخواد. چون ریپو فعلاً خصوصیه، اگه از قبل وارد نشده باشی، [ورود به GitHub](https://cli.github.com/manual/gh_auth_login) توی مرورگر باز می‌شه؛ با حسابی وارد شو که به نو نوار دسترسی داره.
-
-بعد از نصب یه تب تازه باز کن. پوشه موجود `~/Documents/nonavar` دست نمی‌خوره. اگه دانلود تموم شد ولی مرحله نصب قطع شد، از داخل همون پوشه `./install.sh start` رو دوباره بزن. 
-
-## 📌 قبل از نصب
-
-- نو نوار برای مک‌های **Apple Silicon** ساخته شده.
 
 ---
 

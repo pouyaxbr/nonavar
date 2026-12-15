@@ -10,7 +10,6 @@ if [[ -z "$row" ]]; then printf 'Khat release is not available yet.\n' >&2; exit
 [[ "$row" != *$'\n'* ]] || fail "Expected one pinned release."
 read -r tag asset digest extra <<< "$row"
 [[ "$tag" =~ ^khat-v[0-9]+\.[0-9]+\.[0-9]+$ && "$asset" == "$tag-macos-arm64.tar.gz" && "$digest" =~ ^[0-9a-f]{64}$ && -z "$extra" ]] || fail "Invalid release record."
-command -v gh >/dev/null || fail "GitHub CLI is required to download this private release."
 local_bin="$HOME/.local/bin"
 base="$HOME/.local/opt/nonavar-khat"
 prefix="$base/$tag"
@@ -21,7 +20,7 @@ if [[ ! -e "$prefix" ]]; then
   mkdir -p -- "$base"
   work=$(mktemp -d "$base/.download.XXXXXXXX")
   trap 'rm -rf -- "$work"' EXIT
-  gh release download "$tag" --repo pouyaxbr/nonavar --pattern "$asset" --dir "$work"
+  /usr/bin/curl -fSL --retry 2 -o "$work/$asset" "https://github.com/pouyaxbr/nonavar/releases/download/$tag/$asset"
   actual=$(shasum -a 256 "$work/$asset" | awk '{print $1}')
   [[ "$actual" == "$digest" ]] || fail "Checksum mismatch. Nothing was activated."
   /usr/bin/tar -tzf "$work/$asset" | awk '$0 !~ /^khat(\/|$)/ || $0 ~ /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad }' || fail "Unexpected archive paths."

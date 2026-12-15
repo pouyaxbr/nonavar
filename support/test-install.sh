@@ -83,7 +83,7 @@ printf 'export KEEP_ME=yes\n' > "$HOME/.zshrc"
 printf 'cursor-style = underline\n' > "$tmp/ghost.before"
 printf 'export KEEP_ME=yes\n' > "$tmp/zsh.before"
 # Restore the synthetic staged template after testing the conflict above.
-cp "$repo/01-base/05-starship/config/starship.toml" "$XDG_CONFIG_HOME/nonavar/starship.toml"
+cp "$XDG_CONFIG_HOME/nonavar/starship.toml" "$tmp/starship.before"
 : > "$NONAVAR_TEST_LOG"
 "$repo/install.sh" start > "$tmp/start"
 grep -q '^cask "docker-desktop"$' "$NONAVAR_TEST_LOG"
@@ -92,6 +92,8 @@ grep -Fx "config-file = $XDG_CONFIG_HOME/nonavar/ghostty.config" "$ghost"
 grep -Fx 'export KEEP_ME=yes' "$HOME/.zshrc"
 bash -n "$HOME/.zshrc"
 cmp "$tmp/zsh.before" "$HOME"/.zshrc.nonavar-backup.*
+cmp "$tmp/starship.before" "$XDG_CONFIG_HOME/nonavar"/starship.toml.nonavar-backup.*
+cmp "$repo/01-base/05-starship/config/starship.toml" "$XDG_CONFIG_HOME/nonavar/starship.toml"
 cmp "$tmp/ghost.before" "$ghost".nonavar-backup.*
 cp "$ghost" "$tmp/ghost.after"
 cp "$HOME/.zshrc" "$tmp/zsh.after"

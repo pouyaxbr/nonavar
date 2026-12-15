@@ -1,0 +1,21 @@
+#!/bin/bash
+# NoNavar public entry point; no Git, account, or permanent checkout needed.
+set -euo pipefail
+fail() { printf 'NoNavar: %s\n' "$*" >&2; exit 1; }
+[[ "$(uname -s)/$(uname -m)" == Darwin/arm64 ]] || fail "Open Terminal on an Apple Silicon Mac to install."
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+/usr/bin/curl -fSL --retry 2 -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/archive/refs/heads/main.tar.gz
+mkdir "$work/source"
+/usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
+[[ -r "$work/source/install.sh" ]] || fail "The download did not contain the installer."
+if [[ ! -x /opt/homebrew/bin/brew ]] && ! command -v brew >/dev/null 2>&1; then
+  installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+  /bin/bash -c "$installer" </dev/tty
+fi
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  brew_env=$(/opt/homebrew/bin/brew shellenv)
+  eval "$brew_env"
+fi
+cd "$work/source"
+/bin/bash ./install.sh start </dev/tty

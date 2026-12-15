@@ -142,7 +142,8 @@ check_config() {
   for ((i=0;i<${#sources[@]};i++)); do
     path="$target/${names[$i]}"
     [[ ! -L "$path" ]] || fail "Refusing to overwrite symlink: $path"
-    if [[ -e "$path" ]] && ! cmp -s "${sources[$i]}" "$path"; then
+    if [[ -e "$path" && ! -f "$path" ]]; then fail "Expected a normal file: $path"; fi
+    if [[ "$connect" -eq 0 && -e "$path" ]] && ! cmp -s "${sources[$i]}" "$path"; then
       fail "Config already differs; keep it or merge the new template yourself: $path"
     fi
   done
@@ -155,6 +156,23 @@ if [[ "$connect" -eq 1 ]] && (("${#sources[@]}")); then
   prepare_links
 fi
 
+write_managed() {
+  local source=$1 path=$2 backup temp
+  [[ ! -L "$path" ]] || fail "Refusing to overwrite symlink: $path"
+  if [[ ! -e "$path" ]]; then
+    (umask 022; set -o noclobber; /bin/cat "$source" > "$path")
+  elif [[ "$connect" -eq 1 ]] && ! cmp -s "$source" "$path"; then
+    [[ -f "$path" ]] || fail "Expected a normal file: $path"
+    backup=$(mktemp "$path.nonavar-backup.XXXXXXXX")
+    /bin/cat "$path" > "$backup"
+    temp=$(mktemp "$path.nonavar-update.XXXXXXXX")
+    if ! /bin/cat "$source" > "$temp" || ! mv -f "$temp" "$path"; then
+      rm -f -- "$temp"
+      fail "Could not update $path. Backup: $backup"
+    fi
+    printf 'Updated %s (backup: %s)\n' "$path" "$backup"
+  fi
+}
 needs_brew=0
 if [[ "$action" == install || "$action" == setup ]]; then
   for d in "${leaves[@]}"; do
@@ -214,7 +232,7 @@ for m in "${modules[@]}"; do
       [[ "$f" == "$root/$(folder_of "$m")/"* ]] || continue
       mkdir -p -- "$target"
       path="$target/${names[$j]}"
-      if [[ ! -e "$path" ]]; then (umask 022; set -o noclobber; /bin/cat "$f" >"$path"); fi
+      write_managed "$f" "$path"
       count=$((count+1))
     done
     if [[ "$count" -eq 0 ]]; then printf 'No managed config for this selection.\n'; fi
@@ -223,7 +241,7 @@ done
 if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then
   mkdir -p -- "$target"
   loader="$target/load.zsh"
-  if [[ ! -e "$loader" ]]; then (umask 022; set -o noclobber; /bin/cat "$root/support/load.zsh" >"$loader"); fi
+  write_managed "$root/support/load.zsh" "$loader"
   if [[ "$connect" -eq 1 ]]; then
     activate_links
     printf '\nOpen a new terminal tab; quit and reopen Ghostty if it was running.\n'
