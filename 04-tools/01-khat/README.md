@@ -38,11 +38,16 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 
 ## 🧪 یه بار امتحانش کن
 
+این باکس فقط [فایل نمونه](example.md) و عکسش رو می‌گیره و توی خط نما بازش می‌کنه. لازم نیست ریپو رو کلون کنی.
+
 ```bash
-khat nama 04-tools/01-khat/example.md
+demo="$(mktemp -d)" &&
+  curl -fsSL --create-dirs https://raw.githubusercontent.com/pouyaxbr/nonavar/main/04-tools/01-khat/example.md -o "$demo/04-tools/01-khat/example.md" &&
+  curl -fsSL --create-dirs https://raw.githubusercontent.com/pouyaxbr/nonavar/main/assets/nonavar-cover.png -o "$demo/assets/nonavar-cover.png" &&
+  khat nama "$demo/04-tools/01-khat/example.md"
 ```
 
-اگه خط نصب شده، از ریشه نو نوار بزن. [فایل نمونه](example.md) رو با متن فارسی، جدول و تصویر می‌بینی. با `e` می‌ری توی ویرایشگر. برای تمرین، یه کپی از فایل بگیر تا نمونه اصلی تغییر نکنه.
+اگه ریپو هنوز خصوصی بود، توی گیت‌هاب از **Code → Download ZIP** بگیرش و `example.md` رو با خط نما باز کن. توی نمونه، متن فارسی، جدول و عکس رو می‌بینی. برای رفتن به خط نگار `e` رو بزن.
 
 ## چند دستور دم‌دستی
 

@@ -36,10 +36,11 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 ## 🧪 یه بار امتحانش کن
 
 ```bash
-python3 -c 'print(2 + 2)'
+python3 -m venv .venv
+.venv/bin/python --version
 ```
 
-باید `4` ببینی. برای پروژه‌ها بهتره بسته‌ها رو توی محیط مجازی همون پروژه نصب کنی.
+توی پوشه یه پروژه تازه بزن. `.venv` محیط جدا همون پروژه‌ست و خط دوم نسخه پایتونش رو نشون می‌ده.
 
 ---
 

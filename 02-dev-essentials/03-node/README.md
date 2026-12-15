@@ -36,10 +36,11 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 ## 🧪 یه بار امتحانش کن
 
 ```bash
-node -e 'console.log(2 + 2)'
+node --version
+npm --version
 ```
 
-باید `4` ببینی. `npm --version` هم نصب npm رو چک می‌کنه.
+خط اول باید نسخه‌ای با `v24` نشون بده؛ خط دوم نسخه npm رو می‌گه.
 
 ---
 

@@ -10,7 +10,7 @@
 
 ### 🧩 نصب تکی
 
-برای نصب گوستی، این باکس رو کپی کن و توی ترمینال بزن.
+این باکس رو توی ترمینال بزن تا گوستی با ظاهر نو نوار نصب بشه. فونت و خط فرمانی که توی کاور می‌بینی جدا آماده می‌شن.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- base/ghostty
