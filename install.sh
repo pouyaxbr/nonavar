@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One engine, four stations, numbered leaves. No system config is modified.
+# One engine, four stations, numbered leaves. Only start links user config.
 set -euo pipefail
 export LC_ALL=C
 
@@ -14,19 +14,20 @@ fi
 usage() {
   cat <<'HELP'
 Start from the NoNavar folder:
-  ./install.sh <plan|install|apply|setup> [base|dev|boosters|tools|all]
-  ./install.sh <plan|install|apply|setup> <station>/<tool>
+  ./install.sh <plan|install|apply|setup|start> [base|dev|boosters|tools|all]
+  ./install.sh <plan|install|apply|setup|start> <station>/<tool>
 
 Station entry points:
-  ./01-base/install [plan|install|apply|setup] [tool]
-  ./02-dev-essentials/install [plan|install|apply|setup] [tool]
-  ./03-boosters/install [plan|install|apply|setup] [tool]
-  ./04-tools/install [plan|install|apply|setup] [tool]
+  ./01-base/install [plan|install|apply|setup|start] [tool]
+  ./02-dev-essentials/install [plan|install|apply|setup|start] [tool]
+  ./03-boosters/install [plan|install|apply|setup|start] [tool]
+  ./04-tools/install [plan|install|apply|setup|start] [tool]
 
   plan      Show the selection and config paths without writing anything.
   install   Install missing Brew packages; verify any separate/manual tools.
   apply     Copy opt-in config files without touching personal config.
   setup     Install, verify and stage each selected station in order.
+  start     Run setup and connect user config, keeping a backup.
 
 No action means plan. All uses base → dev → boosters → tools.
 Docker is opt-in. Use dev/docker explicitly.
@@ -36,7 +37,9 @@ fail() { printf 'NoNavar: %s\n' "$*" >&2; exit 1; }
 usage_error() { usage >&2; exit 2; }
 [[ $# -le 2 ]] || usage_error
 action=${1:-plan}
-case "$action" in -h|--help|help) usage; exit 0;; plan|install|apply|setup) ;; *) usage_error;; esac
+case "$action" in -h|--help|help) usage; exit 0;; plan|install|apply|setup|start) ;; *) usage_error;; esac
+connect=0
+if [[ "$action" == start ]]; then connect=1; action=setup; fi
 arg=${2:-}
 if [[ -n "$bound" ]]; then
   [[ "$arg" != */* ]] || usage_error
@@ -145,6 +148,12 @@ check_config() {
 }
 if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then check_config; fi
 
+if [[ "$connect" -eq 1 ]] && (("${#sources[@]}")); then
+  # The helper only plans changes here; publish config links after setup succeeds.
+  source "$root/support/activate.sh"
+  prepare_links
+fi
+
 needs_brew=0
 if [[ "$action" == install || "$action" == setup ]]; then
   for d in "${leaves[@]}"; do
@@ -205,8 +214,13 @@ if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then
   mkdir -p -- "$target"
   loader="$target/load.zsh"
   if [[ ! -e "$loader" ]]; then (umask 022; set -o noclobber; /bin/cat "$root/support/load.zsh" >"$loader"); fi
-  printf '\nConfig staged in %s. Your shell and Ghostty settings have not changed.\n' "$target"
-  printf 'Open the station README to enable the features you want.\n'
+  if [[ "$connect" -eq 1 ]]; then
+    activate_links
+    printf '\nOpen a new terminal tab; quit and reopen Ghostty if it was running.\n'
+  else
+    printf '\nConfig staged in %s. Your shell and Ghostty settings have not changed.\n' "$target"
+    printf 'Run the same selection with start to connect these files.\n'
+  fi
 fi
 if [[ "$pending" -eq 1 ]]; then
   printf '\nSome tools require separate setup; see 04-tools/README.md.\n' >&2
