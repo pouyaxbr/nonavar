@@ -4,7 +4,7 @@
 
 Starship ظاهر خط فرمان رو می‌سازه. با [قالب نو نوار](config/starship.toml)، اول مسیر پوشه رو می‌بینی و اگر داخل ریپوی Git باشی، شاخه و تغییرات هم کنارش میاد.
 
-![نوار Starship با مسیر فعلی و شاخه main](assets/starship-preview.webp)
+![نوار Starship با مسیر فعلی و شاخه main](../../assets/starship-preview.webp)
 
 ## 📦 نحوه نصب
 
