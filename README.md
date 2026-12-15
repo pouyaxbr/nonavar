@@ -65,24 +65,17 @@ mkdir -p "$HOME/Documents"
 if [ -e "$dest" ] || [ -L "$dest" ]; then exit 1; fi
 mv "$work/source" "$dest"
 cd "$dest"
-status=0
-./install.sh start </dev/tty || status=$?
-if [ "$status" -eq 3 ]; then
-  echo 'NoNavar is set up. Khat still needs its separate package.'
-else
-  exit "$status"
-fi
+./install.sh start </dev/tty
 NONAVAR
 ```
 
 اگه [Homebrew](https://brew.sh/) نصب نباشه، نصب‌کننده رسمی باز می‌شه و وسط کار ممکنه تأیید بخواد. چون ریپو فعلاً خصوصیه، اگه از قبل وارد نشده باشی، [ورود به GitHub](https://cli.github.com/manual/gh_auth_login) توی مرورگر باز می‌شه؛ با حسابی وارد شو که به نو نوار دسترسی داره.
 
-بعد از نصب یه تب تازه باز کن. پوشه موجود `~/Documents/nonavar` دست نمی‌خوره. اگه دانلود تموم شد ولی مرحله نصب قطع شد، از داخل همون پوشه `./install.sh start` رو دوباره بزن. Docker جداست و بسته نصب «خط» هنوز توی ریپو نیست.
+بعد از نصب یه تب تازه باز کن. پوشه موجود `~/Documents/nonavar` دست نمی‌خوره. اگه دانلود تموم شد ولی مرحله نصب قطع شد، از داخل همون پوشه `./install.sh start` رو دوباره بزن. 
 
 ## 📌 قبل از نصب
 
-- داریم برای **مک‌های Apple Silicon** جلو می‌ریم. خط رو با Ghostty تست کردیم؛ بسته نصب خط داخل این ریپو نیست و نصب کامل نو نوار روی یه مک تازه هنوز تست نشده.
-- **از پایه شروع کن.** برای امتحان ظاهر و میان‌برهای ترمینال لازم نیست ابزارهای توسعه یا Docker رو از همون اول راه بندازی. [راهنمای پایه ترمینال](01-base/README.md)
+- نو نوار برای مک‌های **Apple Silicon** ساخته شده.
 
 ---
 

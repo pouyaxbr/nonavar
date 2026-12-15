@@ -84,7 +84,10 @@ printf 'cursor-style = underline\n' > "$tmp/ghost.before"
 printf 'export KEEP_ME=yes\n' > "$tmp/zsh.before"
 # Restore the synthetic staged template after testing the conflict above.
 cp "$repo/01-base/05-starship/config/starship.toml" "$XDG_CONFIG_HOME/nonavar/starship.toml"
+: > "$NONAVAR_TEST_LOG"
 "$repo/install.sh" start > "$tmp/start"
+grep -q '^cask "docker-desktop"$' "$NONAVAR_TEST_LOG"
+diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base.Brewfile dev.Brewfile boosters.Brewfile)
 grep -Fx "config-file = $XDG_CONFIG_HOME/nonavar/ghostty.config" "$ghost"
 grep -Fx 'export KEEP_ME=yes' "$HOME/.zshrc"
 bash -n "$HOME/.zshrc"

@@ -1,0 +1,5 @@
+# Release contract: tag asset-name SHA256 (one whitespace-separated line).
+# After publishing the private release, add its tag, .tar.gz asset, and SHA-256 here.
+# Archive root: khat/ with an executable bin/khat, its reader/editor/UI and THIRD_PARTY/.
+# Build a relocatable bundle with the exact dependency notices (including MPL source),
+# smoke-test on a clean Apple Silicon Mac, then publish the asset before pinning it here.

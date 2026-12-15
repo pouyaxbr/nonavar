@@ -30,7 +30,8 @@ Station entry points:
   start     Run setup and connect user config, keeping a backup.
 
 No action means plan. All uses base → dev → boosters → tools.
-Docker is opt-in. Use dev/docker explicitly.
+start includes Docker Desktop; plan lists it as a start-only package.
+Other actions include Docker only for an explicit dev/docker selection.
 HELP
 }
 fail() { printf 'NoNavar: %s\n' "$*" >&2; exit 1; }
@@ -79,7 +80,7 @@ for m in "${modules[@]}"; do
     [[ -d "$d" && -r "$d/README.md" ]] || continue
     leaf=${d%/}; slug=${leaf##*/}; slug=${slug#??-}
     if [[ -n "$pick" && "$slug" != "$pick" ]]; then continue; fi
-    if [[ -z "$pick" && -f "$d/Brewfile.optional" ]]; then continue; fi
+    if [[ "$connect" -eq 0 && -z "$pick" && -f "$d/Brewfile.optional" ]]; then continue; fi
     leaves+=("$leaf"); owners+=("$m"); found=1
   done
   [[ "$found" -eq 1 ]] || fail "No such item: $selector; see $folder/README.md"
@@ -123,7 +124,7 @@ if [[ "$action" == plan ]]; then
       done
     done
     if [[ "$m" == dev && -z "$pick" ]]; then
-      printf '  Docker Desktop is opt-in: ./02-dev-essentials/install plan docker\n'
+      printf '  Docker Desktop is included by start; inspect with ./02-dev-essentials/install plan docker\n'
     fi
   done
   if (("${#names[@]}")); then
@@ -194,7 +195,16 @@ for m in "${modules[@]}"; do
     for ((i=0;i<${#leaves[@]};i++)); do
       [[ "${owners[$i]}" == "$m" ]] || continue
       d=${leaves[$i]}
-      if [[ -f "$d/check.sh" ]] && ! "$d/check.sh"; then pending=1; fi
+      if [[ "$connect" -eq 1 && -f "$d/install-release.sh" ]]; then
+        release_status=0
+        /bin/bash "$d/install-release.sh" || release_status=$?
+        case "$release_status" in
+          0) ;;
+          4) pending=1 ;;
+          *) fail "Could not install $(basename "$d"); see $d/README.md" ;;
+        esac
+      elif [[ -f "$d/check.sh" ]] && ! "$d/check.sh"; then pending=1
+      fi
     done
   fi
   if [[ "$action" == apply || "$action" == setup ]]; then
