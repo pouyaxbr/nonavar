@@ -14,8 +14,8 @@ fi
 usage() {
   cat <<'HELP'
 Start from the NoNavar folder:
-  ./90-scripts/install.sh <plan|install|apply|setup|start> [base|dev|boosters|tools|all]
-  ./90-scripts/install.sh <plan|install|apply|setup|start> <station>/<tool>
+  ./scripts/install.sh <plan|install|apply|setup|start> [base|dev|boosters|tools|all]
+  ./scripts/install.sh <plan|install|apply|setup|start> <station>/<tool>
 
 Station entry points:
   ./01-base/install [plan|install|apply|setup|start] [tool]
@@ -109,7 +109,7 @@ for d in "${leaves[@]}"; do
     stage_config "$f"
   done
 done
-if (("${#sources[@]}")); then stage_config "$root/90-scripts/load.zsh"; fi
+if (("${#sources[@]}")); then stage_config "$root/scripts/load.zsh"; fi
 
 if [[ "$action" == plan ]]; then
   printf 'NoNavar plan: %s\n' "$selector"
@@ -152,7 +152,7 @@ if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then 
 
 if [[ "$connect" -eq 1 ]] && (("${#sources[@]}")); then
   # The helper only plans changes here; publish config links after setup succeeds.
-  source "$root/90-scripts/activate.sh"
+  source "$root/scripts/activate.sh"
   prepare_links
 fi
 
@@ -241,7 +241,7 @@ done
 if [[ "$action" == apply || "$action" == setup ]] && (("${#sources[@]}")); then
   mkdir -p -- "$target"
   loader="$target/load.zsh"
-  write_managed "$root/90-scripts/load.zsh" "$loader"
+  write_managed "$root/scripts/load.zsh" "$loader"
   if [[ "$connect" -eq 1 ]]; then
     activate_links
     printf '\nOpen a new terminal tab; quit and reopen Ghostty if it was running.\n'

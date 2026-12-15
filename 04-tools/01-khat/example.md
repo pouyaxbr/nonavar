@@ -15,4 +15,4 @@
 export const pageSize = 24;
 ```
 
-![کاور نو نوار](../../99-assets/nonavar-cover.png)
+![کاور نو نوار](../../assets/nonavar-cover.png)

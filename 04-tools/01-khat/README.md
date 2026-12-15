@@ -36,8 +36,8 @@ khat nama 04-tools/01-khat/example.md
 
 ```sh
 demo="$(mktemp -d)"
-mkdir -p "$demo/99-assets" "$demo/04-tools/01-khat"
-cp 99-assets/nonavar-cover.png "$demo/99-assets/"
+mkdir -p "$demo/assets" "$demo/04-tools/01-khat"
+cp assets/nonavar-cover.png "$demo/assets/"
 cp 04-tools/01-khat/example.md "$demo/04-tools/01-khat/"
 khat nama "$demo/04-tools/01-khat/example.md"
 ```

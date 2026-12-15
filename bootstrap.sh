@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work"' EXIT
 /usr/bin/curl -fSL --retry 2 -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/archive/refs/heads/main.tar.gz
 mkdir "$work/source"
 /usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
-[[ -r "$work/source/90-scripts/install.sh" ]] || fail "The download did not contain the installer."
+[[ -r "$work/source/scripts/install.sh" ]] || fail "The download did not contain the installer."
 if [[ ! -x /opt/homebrew/bin/brew ]] && ! command -v brew >/dev/null 2>&1; then
   installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
   /bin/bash -c "$installer" </dev/tty
@@ -18,4 +18,4 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
   eval "$brew_env"
 fi
 cd "$work/source"
-/bin/bash ./90-scripts/install.sh start </dev/tty
+/bin/bash ./scripts/install.sh start </dev/tty

@@ -1,6 +1,6 @@
 # نو نوار
 
-![نو نوار؛ کیت ویژه ترمینال برای افزایش بهره‌وری و سرعت](99-assets/nonavar-cover.png)
+![نو نوار؛ کیت ویژه ترمینال برای افزایش بهره‌وری و سرعت](assets/nonavar-cover.png)
 
 نو نوار ترمینال رو از جایی که فقط توش دستور می‌زنی، به میز کارت تبدیل می‌کنه. همه چی دم دسته، خوندن و ویرایش کردن راحته و فاصله گشت‌وگذار تا پیدا کردن کمه...
 
@@ -14,12 +14,12 @@ A fresh look for your terminal. Fewer keystrokes, more done.
 
 <blockquote dir="rtl">
 <details dir="rtl">
-<summary dir="rtl" align="right"><img src="99-assets/terminal-before.svg" width="18" height="17" align="middle" alt=""> <kbd>قبل</kbd> <strong>ترمینال معمولی</strong></summary>
-<img src="99-assets/nonavar-before.gif" alt="همون تسک در ترمینال معمولی">
+<summary dir="rtl" align="right"><img src="assets/terminal-before.svg" width="18" height="17" align="middle" alt=""> <kbd>قبل</kbd> <strong>ترمینال معمولی</strong></summary>
+<img src="assets/nonavar-before.gif" alt="همون تسک در ترمینال معمولی">
 </details>
 <details dir="rtl">
-<summary dir="rtl" align="right"><img src="99-assets/terminal-after.svg" width="18" height="17" align="middle" alt=""> <kbd>بعد</kbd> <strong>ترمینال نو نوار</strong></summary>
-<img src="99-assets/nonavar-after.gif" alt="همون تسک با نو نوار">
+<summary dir="rtl" align="right"><img src="assets/terminal-after.svg" width="18" height="17" align="middle" alt=""> <kbd>بعد</kbd> <strong>ترمینال نو نوار</strong></summary>
+<img src="assets/nonavar-after.gif" alt="همون تسک با نو نوار">
 </details>
 </blockquote>
 

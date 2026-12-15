@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-exec "$root/90-scripts/install.sh" --module tools "$@"
+exec "$root/scripts/install.sh" --module tools "$@"
