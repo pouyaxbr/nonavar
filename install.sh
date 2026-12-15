@@ -49,6 +49,8 @@ module=${selector%%/*}
 pick=
 if [[ "$selector" == */* ]]; then
   pick=${selector#*/}
+  # Keep the original font selector working after the folder rename.
+  if [[ "$module/$pick" == base/maple-mono ]]; then pick=fonts; fi
   [[ "$pick" =~ ^[a-z][a-z0-9-]*$ && "$module" != all ]] || usage_error
 fi
 case "$module" in

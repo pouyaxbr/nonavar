@@ -34,6 +34,10 @@ grep -q '01-khat' "$tmp/default-plan"
 "$repo/01-base/install" plan ghostty > "$tmp/ghostty-plan"
 grep -q '^    cask "ghostty"' "$tmp/ghostty-plan"
 ! grep -q 'maple-mono' "$tmp/ghostty-plan"
+"$repo/01-base/install" plan fonts > "$tmp/fonts-plan"
+"$repo/01-base/install" plan maple-mono > "$tmp/fonts-old-plan"
+diff -u <(tail -n +2 "$tmp/fonts-plan") <(tail -n +2 "$tmp/fonts-old-plan")
+grep -q 'cask "font-maple-mono-nf"' "$tmp/fonts-plan"
 test ! -e "$XDG_CONFIG_HOME" && test ! -e "$NONAVAR_TEST_LOG"
 
 "$repo/03-boosters/install" setup delta > "$tmp/delta"

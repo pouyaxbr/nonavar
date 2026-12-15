@@ -1,6 +1,6 @@
 # ۰۲ - Ghostty
 
-[پایه ترمینال](../README.md) | [بعدی: Maple Mono NF](../03-maple-mono/README.md)
+[پایه ترمینال](../README.md) | [بعدی: فونت و آیکن‌ها](../03-fonts/README.md)
 
 Ghostty خودِ پنجره ترمیناله، نه پوسته داخلش. تم روشن و تیره، شفافیت و فاصله‌های این [قالب](config/ghostty.config) همون ظاهر نو نواره؛ کلید شخصی، اجازه دسترسی یا تنظیم Quick Terminal تو دست نمی‌خوره.
 
@@ -15,7 +15,7 @@ Ghostty خودِ پنجره ترمیناله، نه پوسته داخلش. تم 
 ./01-base/install setup ghostty
 ```
 
-اگر فونت [Maple Mono NF](../03-maple-mono/) رو نداری، جدا نصبش کن. خود Ghostty بدون اون هم باز می‌شه.
+اگر فونت [Maple Mono NF](../03-fonts/) رو نداری، جدا نصبش کن. خود Ghostty بدون اون هم باز می‌شه.
 
 ## تم رو به Ghostty وصل کن
 
