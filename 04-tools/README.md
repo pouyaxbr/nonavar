@@ -12,7 +12,7 @@
 
 ## 🛠️ نصب ابزارها
 
-این دستور ایستگاه ابزارها رو راه می‌اندازه؛ اولین ابزارش «خط»ه.
+این دستور ایستگاه ابزارها رو راه می‌اندازه.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/main/bootstrap.sh) && /bin/bash -c "$installer" -- tools
