@@ -1,0 +1,158 @@
+diff -ruN before/src/viewer/app.rs after/src/viewer/app.rs
+--- before/src/viewer/app.rs	2026-12-16 12:03:19.224716516 +0100
++++ after/src/viewer/app.rs	2026-12-16 12:05:38.461634886 +0100
+@@ -1038,7 +1038,7 @@
+ 
+     pub fn status(&self, name: &str) -> String {
+         if let Some(d) = &self.prompt {
+-            return format!(" /{d} ");
++            return self.prompt_status(d);
+         }
+         if let Some(url) = self.shown_link_url() {
+             return format!(" {url} ");
+@@ -1050,9 +1050,15 @@
+         }
+     }
+ 
++    fn prompt_status(&self, draft: &str) -> String {
++        let visual = crate::term::bidi::text(&crate::term::printable(draft));
++        let gap = if crate::term::bidi::rtl(draft) { " " } else { "" };
++        format!(" /{gap}{visual}")
++    }
++
+     pub fn status_base(&self, name: &str) -> String {
+         if let Some(d) = &self.prompt {
+-            return format!(" /{d} ");
++            return self.prompt_status(d);
+         }
+         let name = crate::term::bidi::filename(&crate::term::printable(name));
+         let mut s = format!(" {name} ");
+@@ -1060,10 +1066,11 @@
+             s.push_str("(file gone, showing the last version) ");
+         }
+         if !self.query.is_empty() {
++            let query = crate::term::bidi::text(&crate::term::printable(&self.query));
+             if self.matches.is_empty() {
+-                s.push_str(&format!(" no matches for \"{}\" ", self.query));
++                s.push_str(&format!(" no matches for \"{}\" ", query));
+             } else {
+-                s.push_str(&format!(" \"{}\" {}/{} ", self.query, self.current + 1, self.matches.len()));
++                s.push_str(&format!(" \"{}\" {}/{} ", query, self.current + 1, self.matches.len()));
+             }
+         } else if let Some(e) = self.current_entry().filter(|&e| self.notice.is_none() && !self.toc_visible && self.themes.is_none() && self.entries[e].row <= self.scroll && self.scroll > 0) {
+             s.push_str(&format!("› {} ", crate::term::bidi::text(&crate::term::printable(&self.entries[e].title))));
+@@ -1189,6 +1196,17 @@
+     }
+ 
+     #[test]
++    fn persian_query_is_visual_in_status_but_logical_in_search() {
++        let q = "سلام English دنیا";
++        let a = App { prompt: Some(q.into()), ..App::default() };
++        assert_eq!(a.prompt.as_deref(), Some(q));
++        assert_eq!(a.status("f.md"), format!(" / {}", crate::term::bidi::text(q)));
++        let a = App { query: q.into(), matches: vec![1], ..App::default() };
++        assert!(a.status("f.md").contains(&crate::term::bidi::text(q)));
++        assert_eq!(a.query, q);
++    }
++
++    #[test]
+     fn k01_j_down() {
+         let mut a = app(100, 20);
+         keys(&mut a, &[Key::Char('j'), Key::Down]);
+diff -ruN before/src/viewer/chrome.rs after/src/viewer/chrome.rs
+--- before/src/viewer/chrome.rs	2026-12-16 12:03:19.226780862 +0100
++++ after/src/viewer/chrome.rs	2026-12-16 12:05:38.461933908 +0100
+@@ -38,15 +38,23 @@
+     term::bidi::text(x)
+ }
+ 
++const HOME_BADGE: &str = "Home ◆";
++
++pub fn home_hit(col: u16, cols: u16, rows: u16) -> bool {
++    header_rows(rows) != 0 && menu_launcher().is_some()
++        && col >= 3 && usize::from(col) <= 2 + term::width(HOME_BADGE)
++        && col <= cols
++}
++
+ fn hint_label(x: &str) -> String {
+     if !khat() { return x.into(); }
+-    label(match x {
+-        "help" => "راهنما", "find" => "جستجو", "toc" => "فهرست",
+-        "edit" => "ویرایش", "quit" => "خروج", "cancel" => "لغو",
+-        "back to the page" => "بازگشت", "clear" => "پاک کردن",
+-        "scroll" => "پیمایش", "next/prev" => "بعدی / قبلی", "find again" => "جستجوی دوباره",
+-        "preview" => "پیش نمایش", "save" => "ذخیره", _ => x,
+-    })
++    match x {
++        "help" => "Help", "find" => "Find", "toc" => "Contents",
++        "edit" => "Edit", "quit" => "Quit", "cancel" => "Cancel",
++        "back to the page" => "Back", "clear" => "Clear",
++        "scroll" => "Scroll", "next/prev" => "Next / Previous", "find again" => "Find again",
++        "preview" => "Preview", "save" => "Save", _ => x,
++    }.into()
+ }
+ 
+ pub struct Chrome<'a> {
+@@ -63,7 +71,8 @@
+     pub fn top(&self, out: &mut String, folder: Option<&std::path::Path>) {
+         if header_rows(self.rows) == 0 { return; }
+         let p = &self.palette;
+-        let brand = format!("  {}  ", label("خط نما"));
++        let can_home = menu_launcher().is_some();
++        let brand = if can_home { format!("  {HOME_BADGE}  /  Khat Nama  ") } else { "  Khat Nama  ".into() };
+         let filename = term::bidi::filename(&term::printable(self.name));
+         let dir = folder.filter(|p| !p.as_os_str().is_empty()).map(|p| {
+             let full = std::env::var_os("HOME").and_then(|h| p.strip_prefix(h).ok()).map_or_else(
+@@ -80,8 +89,14 @@
+             format!("…{}", tail.chars().rev().collect::<String>())
+         } else { term::fit(&path, available).0 };
+         let pad = (self.cols as usize).saturating_sub(bw + term::width(&path) + 2);
+-        out.push_str(&format!("\x1b[1;1H\x1b[0m{}{}{brand}{}{}{path}  {reset}",
+-            bg(p.bar_bg), fg(p.fg_bright), fg(p.fg_muted), " ".repeat(pad), reset=p.reset()));
++        let toned = if can_home && bw >= term::width("  Home ◆  /  ") {
++            let prefix = format!("  {HOME_BADGE}  /  ");
++            let tail = brand.strip_prefix(&prefix).unwrap_or("");
++            format!("{}  Home {}◆{}  /  {}{tail}",
++                fg(p.fg_muted), fg(p.fg_bright), fg(p.fg_muted), fg(p.fg_bright))
++        } else { format!("{}{brand}", fg(p.fg_bright)) };
++        out.push_str(&format!("\x1b[1;1H\x1b[0m{}{toned}{}{}{path}  {reset}",
++            bg(p.bar_bg), fg(p.fg_muted), " ".repeat(pad), reset=p.reset()));
+     }
+ 
+     pub fn draw(&self, out: &mut String) {
+@@ -92,8 +107,8 @@
+         if self.img_col > 0 && !self.app.help {
+             self.sidebar(out);
+         }
+-        if self.app.prompt.is_some() {
+-            let col = lw;
++        if let Some(draft) = self.app.prompt.as_deref() {
++            let col = (if term::bidi::rtl(draft) { 3 } else { lw + 1 }).min(usize::from(self.cols));
+             out.push_str(&format!("\x1b[{rows};{col}H\x1b[?25h"));
+         } else {
+             out.push_str("\x1b[?25l");
+@@ -116,7 +131,7 @@
+             hints.insert(0, ("Ctrl+Q".into(), hint_label("quit"), Bind::One(term::Key::Ctrl('q'))));
+         }
+         if self.app.prompt.is_none() && menu_launcher().is_some() {
+-            hints.insert(0, ("Ctrl+\\".into(), label("خانه"), Bind::One(term::Key::Ctrl('\\'))));
++            hints.insert(0, ("Ctrl+\\".into(), hint_label("Home"), Bind::One(term::Key::Ctrl('\\'))));
+         }
+         let hints_width = |h: &[(String, String, Bind)]| h.iter().map(|(k, l, _)| term::width(k) + term::width(l) + 3).sum::<usize>();
+         while hints.len() > 1 && base + 2 + hints_width(&hints) + right.len() > cols {
+diff -ruN before/src/viewer/view.rs after/src/viewer/view.rs
+--- before/src/viewer/view.rs	2026-12-16 12:03:19.229252393 +0100
++++ after/src/viewer/view.rs	2026-12-16 12:03:19.371919202 +0100
+@@ -1195,6 +1195,12 @@
+     fn mouse_event(&mut self, click: Click, spot: Spot) -> bool {
+         let (col, row) = spot.cell;
+         if row == 0 {
++            if !self.listing && click == Click::Press
++                && chrome::home_hit(col, self.size.cols, self.size.rows)
++            {
++                self.main_menu();
++                return false;
++            }
+             if click == Click::Move { return self.hover(spot); }
+             if click == Click::Release {
+                 self.drag = None;

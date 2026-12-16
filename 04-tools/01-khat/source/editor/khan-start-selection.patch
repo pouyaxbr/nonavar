@@ -1,0 +1,29 @@
+--- a/cmd/micro/micro.go
++++ b/cmd/micro/micro.go
+@@ -428,6 +428,26 @@
+ 		runtime.Goexit()
+ 	}
+ 
++	// Khat Khan hands off a logical line, not simulated terminal keystrokes.
++	// A stale diff must never select unrelated working-tree text. Do not select
++	// the newline: typing should replace this line, not join it to the next.
++	if os.Getenv("KHAT_EDITOR_CHROME") == "1" && len(b) == 1 {
++		line, err := strconv.Atoi(os.Getenv("KHAT_KHAN_LINE"))
++		expected, ok := os.LookupEnv("KHAT_KHAN_EXPECT")
++		c := b[0].GetActiveCursor()
++		if ok && err == nil && line > 0 && c.Y == line-1 && string(b[0].LineBytes(c.Y)) == expected {
++			c.Start()
++			start := c.Loc
++			c.End()
++			c.SetSelectionStart(start)
++			c.SetSelectionEnd(c.Loc)
++			c.OrigSelection = c.CurSelection
++			c.GotoLoc(start)
++		}
++	}
++	_ = os.Unsetenv("KHAT_KHAN_LINE")
++	_ = os.Unsetenv("KHAT_KHAN_EXPECT")
++
+ 	action.InitTabs(b)
+ 
+ 	err = config.RunPluginFn("init")

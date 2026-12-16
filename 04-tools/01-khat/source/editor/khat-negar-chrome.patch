@@ -1,0 +1,102 @@
+--- a/internal/action/tab.go
++++ b/internal/action/tab.go
+@@ -21,7 +21,8 @@
+ // at the top of the screen
+ type TabList struct {
+ 	*display.TabWindow
+-	List []*Tab
++	List            []*Tab
++	khatHomePressed bool
+ }
+ 
+ // NewTabList creates a TabList from a list of buffers by creating a Tab
+@@ -118,6 +119,22 @@
+ 		t.Resize()
+ 	case *tcell.EventMouse:
+ 		mx, my := e.Position()
++		if khatChrome() && len(t.List) == 1 && os.Getenv("KHAT_MENU_ACTIVE") == "" {
++			home := my == 0 && mx >= 1 && mx < 1+runewidth.StringWidth(khatHomeText)
++			if e.Buttons() == tcell.ButtonNone && t.khatHomePressed {
++				t.khatHomePressed = false
++				if home {
++					if pane := t.List[0].CurPane(); pane != nil {
++						pane.KhatMainMenu()
++					}
++				}
++				return
++			}
++			if e.Buttons() == tcell.Button1 && (home || t.khatHomePressed) {
++				t.khatHomePressed = true
++				return
++			}
++		}
+ 		switch e.Buttons() {
+ 		case tcell.Button1:
+ 			if my == t.Y && len(t.List) > 1 {
+@@ -188,6 +205,7 @@
+ // This prevents situations in which mouse releases are received at the wrong place
+ // and the mouse state is still pressed.
+ func (t *TabList) ResetMouse() {
++	t.khatHomePressed = false
+ 	for _, tab := range t.List {
+ 		if !tab.release && tab.resizing != nil {
+ 			tab.resizing = nil
+@@ -415,6 +433,8 @@
+ 	return p
+ }
+ 
++const khatHomeText = "Home ◆"
++
+ func khatChrome() bool { return os.Getenv("KHAT_EDITOR_CHROME") == "1" }
+ func (t *TabList) khatHeader() {
+ 	w, _ := screen.Screen.Size()
+@@ -422,9 +442,9 @@
+ 	if !ok {
+ 		style = config.DefStyle.Reverse(true)
+ 	}
+-	// Display presentation forms in physical terminal-cell order; the brand's
+-	// logical spelling is خط نگار, with an ordinary space.
+-	title := " ﺭﺎﮕﻧ ﻂﺧ "
++	const title = "Khat Negar"
++	const suffix = " / "
++	titleX := 1 + runewidth.StringWidth(khatHomeText+suffix)
+ 	crumb := "Untitled"
+ 	if p := t.List[0].CurPane(); p != nil && p.Buf.Path != "" {
+ 		path := p.Buf.AbsPath
+@@ -458,11 +478,16 @@
+ 		}
+ 	}
+ 	accent := tcell.NewRGBColor(148, 226, 213)
++	muted := tcell.NewRGBColor(166, 173, 200)
+ 	if os.Getenv("MICRO_RTL_BAR_STYLE") == "latte" {
++		muted = tcell.NewRGBColor(92, 95, 119)
+ 		accent = tcell.NewRGBColor(23, 146, 153)
+ 	}
+-	paint(0, title, style.Foreground(accent).Bold(true))
+-	available := w - runewidth.StringWidth(title) - 2
++	plain := style.Underline(false).Bold(false)
++	paint(1, khatHomeText+suffix, plain.Foreground(muted))
++	paint(1+len("Home "), "◆", plain.Foreground(accent))
++	paint(titleX, title, plain.Foreground(accent).Bold(true))
++	available := w - titleX - runewidth.StringWidth(title) - 2
+ 	if available > 0 {
+ 		width := runewidth.StringWidth(crumb)
+ 		if width > available {
+--- a/internal/display/statusline.go
++++ b/internal/display/statusline.go
+@@ -192,12 +192,12 @@
+ 	rightLen := util.StringWidth(rightText, util.CharacterCount(rightText), 1)
+ 
+ 	if os.Getenv("KHAT_EDITOR_CHROME") == "1" {
+-		ribbon := "Ctrl+S  Save  |  Ctrl+G  Help  |  Ctrl+Q  Quit"
++		ribbon := "Ctrl+Q Quit  |  Ctrl+G Help  |  Ctrl+S Save"
+ 		if HasMarkdownPreview(b) && config.Bindings["buffer"]["Ctrl-]"] == "MarkdownPreview" {
+-			ribbon = "Ctrl+S  Save  |  Ctrl+]  Preview  |  Ctrl+G  Help  |  Ctrl+Q  Quit"
++			ribbon = "Ctrl+Q Quit  |  Ctrl+G Help  |  Ctrl+] Preview  |  Ctrl+S Save"
+ 		}
+ 		if config.Bindings["buffer"]["Ctrl-\\"] == "KhatMainMenu" && os.Getenv("KHAT_MENU_ACTIVE") == "" {
+-			ribbon += "  |  Ctrl+\\  Menu"
++			ribbon = "Ctrl+\\ Home  |  " + ribbon
+ 		}
+ 
+ 		if len(ribbon) < s.win.Width {

@@ -2,6 +2,9 @@
 # Package-local input adapter; does not use or change Micro's own settings.
 set -eu
 editor_home=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+if [ -z "${KHAT_HEADER_LOGO:-}" ] && [ -f "$editor_home/../share/logo-header.png" ]; then
+  export KHAT_HEADER_LOGO="$editor_home/../share/logo-header.png"
+fi
 config=${MICRO_RTL_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/khat/editor}
 if [ ! -d "$config" ]; then
   (umask 077; mkdir -p -- "$config")

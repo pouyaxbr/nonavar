@@ -4,6 +4,8 @@ On Apple Silicon, use Rust/Cargo and the platform build dependencies for [mddog 
 
 ```sh
 git apply /path/to/mddog-1.0.1.patch
+git apply /path/to/khat-nama-chrome.patch
+git apply /path/to/renderer-header-logo.patch
 cargo build --release --locked --bin mdd
 ```
 

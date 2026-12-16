@@ -1,6 +1,6 @@
-# Rebuild the KHAT 1.0.1 macOS arm64 release
+# Build the native companions for Khat 2.0.0
 
-This guide applies to the compact Apple Silicon archive, not the default noncompact renderer. Khat's own artwork is credited separately to Pouya Bahrami; the third-party licenses apply to their respective components.
+For the portable source tree, follow the [renderer](../renderer/BUILD-renderer.md) and [editor](../editor/README.md) patch sequences. Use the architecture-specific notices in the archive when rebuilding a published binary. The renderer is built in compact form; it does not embed legacy TextMate assets. Khat's own artwork is credited separately to Pouya Bahrami; the third-party licenses apply to their respective components.
 
 ## Renderer
 Check out [mddog 1.15.1](https://github.com/qu8n/mddog/tree/09d04b55628b857e7b4c6f6e43645816ce07b1b8) at commit `09d04b55628b857e7b4c6f6e43645816ce07b1b8`. Apply the Khat keys patch then the compact renderer patch from the archive's `THIRD_PARTY/renderer/` directory, in that order. Build with Rust 1.100.1, commit `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`:
@@ -15,7 +15,7 @@ The native output replaces `bin/khat-nama` in your own extracted copy. The compi
 
 ## Editor: rebuild or use a modified LGPL dependency
 
-Set `NOTICES` to an absolute path to the archive's `THIRD_PARTY` directory. Start from a clean [Micro 2.0.15 checkout](https://github.com/micro-editor/micro/tree/6a62575bcfdf4965f187eedafceb3400316e612b) at commit `6a62575bcfdf4965f187eedafceb3400316e612b`, and use Go 1.27.5. The archive includes the exact Micro and tcell patches and records the linked modules and checksums from the shipped executable. Standard Go module tooling resolves the rest against the patched source's `go.mod` and `go.sum`.
+Set `NOTICES` to an absolute path to the archive's `THIRD_PARTY` directory. Start from a clean [Micro 2.0.15 checkout](https://github.com/micro-editor/micro/tree/6a62575bcfdf4965f187eedafceb3400316e612b) at commit `6a62575bcfdf4965f187eedafceb3400316e612b`, and use the Go version recorded in the platform archive's build metadata. The archive includes the exact Micro and tcell patches and records the linked modules and checksums from the shipped executable. Standard Go module tooling resolves the rest against the patched source's `go.mod` and `go.sum`.
 
 ```sh
 git apply "$NOTICES/editor/build-source/micro-v2.0.15.patch"

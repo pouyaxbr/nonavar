@@ -26,13 +26,13 @@ esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 15 --max-time 120 \
-  -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-setup.tar.gz
+  -o "$work/nonavar.tar.gz" https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/nonavar-setup.tar.gz
 if [[ "$platform" == darwin-arm64 ]]; then
   actual=$(/usr/bin/shasum -a 256 "$work/nonavar.tar.gz" | awk '{print $1}')
 else
   actual=$(/usr/bin/sha256sum "$work/nonavar.tar.gz" | awk '{print $1}')
 fi
-[[ "$actual" == "ca2e08365886d9448384b192b51dc5a9c031f88b4c31e760a4ccb190475c5f67" ]] || fail "NoNavar installer archive checksum mismatch."
+[[ "$actual" == "2f75cfd831fbac378300d27bdcf4da356f8da153f8207873be211ca0293ab0d2" ]] || fail "NoNavar installer archive checksum mismatch."
 mkdir "$work/source"
 /usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
 [[ -r "$work/source/scripts/install.sh" ]] || fail "The download did not contain the installer."

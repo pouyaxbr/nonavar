@@ -46,7 +46,7 @@
 <p dir="rtl" align="right">این باکس رو کپی کن و توی ترمینال بزن.</p>
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 <p dir="rtl" align="right">نصب کامل به‌ترتیب از چهار ایستگاه می‌گذره. پیش نیاز‌های لازمه رو خودش بررسی و در صورت لزوم نصب می‌کنه. برای نصب تکی یا نصب یک ایستگاه، از جدول بالا برو سراغ همون راهنما.</p>

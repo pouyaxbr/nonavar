@@ -1,0 +1,202 @@
+diff -ruN logo-before/src/viewer/chrome.rs logo-after/src/viewer/chrome.rs
+--- logo-before/src/viewer/chrome.rs	2026-12-16 12:50:54.397504365 +0100
++++ logo-after/src/viewer/chrome.rs	2026-12-16 12:51:22.650394927 +0100
+@@ -38,12 +38,43 @@
+     term::bidi::text(x)
+ }
+ 
+-const HOME_BADGE: &str = "Home ◆";
++const HEADER_LOGO_ID: u32 = 8_726_103;
++
++fn logo_payload() -> Option<&'static str> {
++    static DATA: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    DATA.get_or_init(|| {
++        use std::io::Read;
++        use std::os::unix::fs::OpenOptionsExt;
++        let path = std::env::var_os("KHAT_HEADER_LOGO")?;
++        let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).ok()?;
++        if !file.metadata().ok()?.is_file() { return None; }
++        let mut bytes = Vec::new();
++        file.take(32 * 1024 + 1).read_to_end(&mut bytes).ok()?;
++        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.len() > 32 * 1024 { return None; }
++        Some(term::kitty::base64(&bytes))
++    }).as_deref()
++}
++
++fn upload_header_logo(out: &mut String, payload: &str) {
++    use std::fmt::Write;
++    let n = payload.len().div_ceil(4096);
++    for (i, chunk) in payload.as_bytes().chunks(4096).enumerate() {
++        let more = u8::from(i + 1 < n);
++        let chunk = std::str::from_utf8(chunk).unwrap_or_default();
++        if i == 0 {
++            let _ = write!(out, "\x1b[1;2H\x1b_Ga=T,f=100,t=d,i={HEADER_LOGO_ID},p=1,c=3,r=1,C=1,q=2,m={more};{chunk}\x1b\\");
++        } else {
++            let _ = write!(out, "\x1b_Gm={more};{chunk}\x1b\\");
++        }
++    }
++}
++
++pub fn erase_header_logo(out: &mut String, placed: &mut bool) {
++    if std::mem::take(placed) { term::kitty::free(out, HEADER_LOGO_ID); }
++}
+ 
+ pub fn home_hit(col: u16, cols: u16, rows: u16) -> bool {
+-    header_rows(rows) != 0 && menu_launcher().is_some()
+-        && col >= 3 && usize::from(col) <= 2 + term::width(HOME_BADGE)
+-        && col <= cols
++    header_rows(rows) != 0 && menu_launcher().is_some() && (2..=9).contains(&col) && col <= cols
+ }
+ 
+ fn hint_label(x: &str) -> String {
+@@ -68,11 +99,13 @@
+ 
+ impl Chrome<'_> {
+ 
+-    pub fn top(&self, out: &mut String, folder: Option<&std::path::Path>) {
+-        if header_rows(self.rows) == 0 { return; }
++    pub fn top(&self, out: &mut String, folder: Option<&std::path::Path>, placed: &mut bool) {
++        if header_rows(self.rows) == 0 { erase_header_logo(out, placed); return; }
+         let p = &self.palette;
+         let can_home = menu_launcher().is_some();
+-        let brand = if can_home { format!("  {HOME_BADGE}  /  Khat Nama  ") } else { "  Khat Nama  ".into() };
++        let logo = if can_home && self.cols >= 9 { logo_payload() } else { None };
++        let mark = if logo.is_some() { " " } else { "◆" };
++        let brand = if can_home { format!("  {mark}  Home / Khat Nama  ") } else { "  Khat Nama  ".into() };
+         let filename = term::bidi::filename(&term::printable(self.name));
+         let dir = folder.filter(|p| !p.as_os_str().is_empty()).map(|p| {
+             let full = std::env::var_os("HOME").and_then(|h| p.strip_prefix(h).ok()).map_or_else(
+@@ -89,14 +122,18 @@
+             format!("…{}", tail.chars().rev().collect::<String>())
+         } else { term::fit(&path, available).0 };
+         let pad = (self.cols as usize).saturating_sub(bw + term::width(&path) + 2);
+-        let toned = if can_home && bw >= term::width("  Home ◆  /  ") {
+-            let prefix = format!("  {HOME_BADGE}  /  ");
++        let toned = if can_home && bw >= 12 {
++            let prefix = format!("  {mark}  Home / ");
+             let tail = brand.strip_prefix(&prefix).unwrap_or("");
+-            format!("{}  Home {}◆{}  /  {}{tail}",
+-                fg(p.fg_muted), fg(p.fg_bright), fg(p.fg_muted), fg(p.fg_bright))
++            format!("{}  {mark}  {}Home / {}{tail}", fg(p.fg_bright), fg(p.fg_muted), fg(p.fg_bright))
+         } else { format!("{}{brand}", fg(p.fg_bright)) };
+         out.push_str(&format!("\x1b[1;1H\x1b[0m{}{toned}{}{}{path}  {reset}",
+             bg(p.bar_bg), fg(p.fg_muted), " ".repeat(pad), reset=p.reset()));
++        if let Some(payload) = logo {
++            if !*placed { upload_header_logo(out, payload); *placed = true; }
++        } else {
++            erase_header_logo(out, placed);
++        }
+     }
+ 
+     pub fn draw(&self, out: &mut String) {
+diff -ruN logo-before/src/viewer/view.rs logo-after/src/viewer/view.rs
+--- logo-before/src/viewer/view.rs	2026-12-16 12:50:54.397711628 +0100
++++ logo-after/src/viewer/view.rs	2026-12-16 12:51:22.649892798 +0100
+@@ -305,6 +305,7 @@
+     /// Set when cells outside the page may hold old text or the terminal's own background, after help, the file list,
+     /// a resize, or a return from the editor. The next frame clears the screen in the theme color.
+     needs_clear: bool,
++    header_logo_placed: bool,
+     stdin: bool,
+     code: bool,
+     base: PathBuf,
+@@ -540,6 +541,7 @@
+         notice_until: None,
+         quit_armed: None,
+         needs_clear: false,
++        header_logo_placed: false,
+         stdin,
+         code: false,
+         base,
+@@ -1893,6 +1895,7 @@
+     /// when only a reload gives the right result: the file changed, the light or dark setting changed
+     /// under a light and dark theme pair, a diagram is expanded, or a click or a selection changed the page.
+     fn resize_in_place(&mut self) -> bool {
++        self.needs_clear = true;
+         if self.app.expanded || self.touched || self.theme_stale() || !self.loaded || self.engine.has_selection() {
+             return false;
+         }
+@@ -2003,6 +2006,7 @@
+         }
+         let loader = self.loader.take();
+         if loader.is_some() {
++            chrome::erase_header_logo(&mut frees, &mut self.header_logo_placed);
+             frees.push_str(&format!("{}{}", self.theme.palette.reset(), term::CLEAR));
+             self.linked.clear();
+         }
+@@ -2011,12 +2015,13 @@
+         if self.app.help {
+             drop(loader);
+             let mut out = frees;
++            chrome::erase_header_logo(&mut out, &mut self.header_logo_placed);
+             self.cache.free_all(&mut out);
+             self.draw_links(&mut out, false);
+             self.app.fit_help(chrome::help_max(self.size.cols, self.size.rows, &self.app.keys));
+             chrome::help(&mut out, self.size.cols, self.size.rows, self.app.help_top, &self.chrome().palette, &self.app.keys);
+             self.needs_clear = true;
+-            self.chrome().top(&mut out, self.file.parent());
++            self.draw_top(&mut out);
+         self.chrome().draw(&mut out);
+             if self.probe.sync {
+                 out.push_str(term::SYNC_END);
+@@ -2029,6 +2034,7 @@
+             && let Some(p) = self.picker.as_mut()
+         {
+             let mut out = frees;
++            chrome::erase_header_logo(&mut out, &mut self.header_logo_placed);
+             self.cache.free_all(&mut out);
+             Self::unlink_all(&mut out, &mut self.linked);
+             let t = Instant::now();
+@@ -2045,6 +2051,7 @@
+             return;
+         }
+         if std::mem::take(&mut self.needs_clear) {
++            chrome::erase_header_logo(&mut frees, &mut self.header_logo_placed);
+             frees.push_str(&format!("{}{}", self.theme.palette.reset(), term::CLEAR));
+             self.linked.clear();
+         }
+@@ -2072,7 +2079,7 @@
+         let mut out = String::new();
+         self.cache.place(&vis, &v, &mut out);
+         self.draw_links(&mut out, true);
+-        self.chrome().top(&mut out, self.file.parent());
++        self.draw_top(&mut out);
+         self.chrome().draw(&mut out);
+         if self.probe.sync {
+             out.push_str(term::SYNC_END);
+@@ -2184,12 +2191,18 @@
+         Chrome { app: &self.app, name: &self.name, cols: self.size.cols, rows: self.size.rows, img_col: self.img_col, palette: chrome::khat_palette(self.theme.palette, self.shown.is_dark()) }
+     }
+ 
++    fn draw_top(&mut self, out: &mut String) {
++        let mut placed = self.header_logo_placed;
++        self.chrome().top(out, self.file.parent(), &mut placed);
++        self.header_logo_placed = placed;
++    }
++
+     fn draw_chrome(&mut self) {
+         if self.listing {
+             return;
+         }
+         let mut out = String::new();
+-        self.chrome().top(&mut out, self.file.parent());
++        self.draw_top(&mut out);
+         self.chrome().draw(&mut out);
+         self.tty.write(out.as_bytes());
+         self.tty.flush();
+@@ -2329,6 +2342,7 @@
+         // Past one input poll, the input thread has seen `paused` and leaves the editor's keys alone.
+         std::thread::sleep(INPUT_POLL + Duration::from_millis(10));
+         let mut out = String::new();
++        chrome::erase_header_logo(&mut out, &mut self.header_logo_placed);
+         self.cache.free_all(&mut out);
+         // Leaving sends ESC[2J, which deletes the previews in Rex while they look held.
+         if let Some(pk) = self.preview.as_mut() {
+@@ -2624,6 +2638,7 @@
+     fn shutdown(&mut self) {
+         self.loader = None;
+         let mut out = String::new();
++        chrome::erase_header_logo(&mut out, &mut self.header_logo_placed);
+         self.cache.free_all(&mut out);
+         if let Some(pk) = self.preview.as_mut() {
+             pk.free_all(&mut out);

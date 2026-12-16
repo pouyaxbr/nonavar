@@ -84,3 +84,28 @@ def translated_csi(key):
   except (ValueError,UnicodeError):return text
  return text
 
+
+# Reader is navigation-only. Prefer the physical Latin key when the
+# terminal provides it; accept legacy Persian characters without touching
+# editor or search input.
+def reader_shortcut(key):
+ event=re.fullmatch(rb"\x1b\[(\d+)(?::(\d*))?(?::(\d+))?(?:;(\d+)(?::([123]))?)?(?:;[\d:]+)?u",key)
+ if event:
+  flags=(int(event[4] or b"1")-1)&~(64|128)
+  if event[5]==b"3":return b""
+  if int(event[1])==57365 and not flags:return b"\x1bOQ"
+  if flags in (0,1) and event[3]:
+   base=int(event[3])
+   if 97<=base<=122:return bytes([base-32 if flags else base])
+  if flags in (0,1):
+   try:raw=chr(int(event[1])).encode("utf-8")
+   except (ValueError,UnicodeError):return key
+  else:return key
+ else:raw=key;flags=0
+ # Apple Persian sends و on the physical M key; Apple Persian QWERTY
+ # sends م and the system ISIRI layout sends پ.
+ aliases={"و":"m","م":"m","پ":"m","ئ":"m","د":"n","أ":"N","ٔ":"N","ع":"e","ث":"e","ق":"q","چ":"]","ج":"["}
+ try:mapped=aliases.get(raw.decode("utf-8"))
+ except UnicodeError:return key
+ if mapped:return (mapped.upper() if flags else mapped).encode()
+ return key

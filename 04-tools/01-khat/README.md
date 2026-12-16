@@ -6,7 +6,10 @@
 
 فایل‌هات رو بگرد، مارک‌داون فارسی رو با عکس و جدول بخون، و همون‌جا ویرایشش کن؛ لازم نیست از ترمینال بیرون بری.
 
-نسخهٔ **۱.۰.۱** برای مک Apple Silicon. [بستهٔ نصب](https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/khat-v1.0.1-macos-arm64.tar.gz) · [کد و دستور ساخت](source/README.md)
+نسخهٔ **۲.۰.۰**
+
+- [بستهٔ نصب مک Apple Silicon](https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/khat-v2.0.0-macos-arm64.tar.gz)
+- [بستهٔ نصب Debian 13، معماری x86-64](https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/khat-v2.0.0-linux-x86_64.tar.gz)
 
 ## 📦 نحوه نصب
 
@@ -15,7 +18,7 @@
 برای نصب خط، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
 ```
 
 اگه خط از قبل نصب باشه، دست‌نخورده می‌مونه.
@@ -25,7 +28,7 @@ installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/dow
 این دستور فقط ایستگاه ابزارها رو راه می‌اندازه.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools
 ```
 
 ### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
@@ -33,7 +36,7 @@ installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/dow
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 وقتی «خط» در دسترس باشه، نو نوار خط نگار رو به‌عنوان ادیتور پیش‌فرض Zsh تنظیم می‌کنه. مثلاً Git برای نوشتن پیام کامیت می‌تونه همون‌جا خط نگار رو باز کنه. `khat FILE` همچنان فایل رو برای خوندن توی خط نما باز می‌کنه. اگه خط نصب نباشه، ادیتور قبلیت عوض نمی‌شه.
@@ -54,6 +57,8 @@ khat
 | پوشه فعلی یا پوشه‌ای که انتخاب کردی رو بگردی | `khat gard [DIR]` |
 | فایل رو بخونی | `khat FILE` یا `khat nama FILE` |
 | فایل رو ویرایش کنی یا از یه صفحه خالی شروع کنی | `khat negar [FILE]` یا `khat -n [FILE]` |
+| خروجی دستور رو در خط‌خوان بخونی | `git diff \| khat khan` |
+| تنظیمات خط رو باز کنی | `khat settings` |
 | راهنمای انگلیسی و پیش‌نیازها رو ببینی | `khat --help` |
 
 ---

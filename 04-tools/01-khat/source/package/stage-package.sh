@@ -6,15 +6,21 @@ runtime=$(CDPATH='' cd -- "$1" && pwd -P)
 out=$(CDPATH='' cd -- "$2" && pwd -P)
 test -z "$(ls -A "$out")" || { echo "Output directory must be empty." >&2; exit 1; }
 root=$out/khat
-mkdir -p "$root/bin" "$root/libexec" "$root/editor" "$root/share" "$root/THIRD_PARTY"
+mkdir -p "$root/bin" "$root/libexec" "$root/editor" "$root/share" "$root/THIRD_PARTY" "$root/libexec/settings-shell"
 install -m 755 "$runtime/khat" "$root/bin/khat"
 install -m 755 "$runtime/bin/khat-nama" "$root/bin/khat-nama"
 install -m 755 "$runtime/editor/khat-editor" "$root/editor/khat-editor"
 install -m 755 "$runtime/editor/micro-rtl-bin" "$root/editor/micro-rtl-bin"
-for file in khat_ui.py khat_document.py khat_local.py; do
+for file in khat_ui.py khat_document.py khat_local.py khat_reader.py khat_settings.py; do
     install -m 644 "$runtime/$file" "$root/libexec/$file"
 done
+install -m 644 "$runtime/settings-shell/.zshrc" "$root/libexec/settings-shell/.zshrc"
+install -m 755 "$runtime/settings-shell/khat-editor" "$root/libexec/settings-shell/khat-editor"
 install -m 644 "$runtime/share/logo.png" "$root/share/logo.png"
+if [ -f "$runtime/share/logo-header.png" ]; then
+    install -m 644 "$runtime/share/logo-header.png" "$root/share/logo-header.png"
+fi
+install -m 644 "$runtime/share/khat-git-pager.config" "$root/share/khat-git-pager.config"
 for sub in renderer editor toolchains; do
     if [ -d "$runtime/THIRD_PARTY/$sub" ]; then
         mkdir "$root/THIRD_PARTY/$sub"

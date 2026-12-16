@@ -1,0 +1,274 @@
+--- a/internal/action/tab.go
++++ b/internal/action/tab.go
+@@ -1,11 +1,16 @@
+ package action
+ 
+ import (
++	"bytes"
++	"encoding/base64"
+ 	runewidth "github.com/mattn/go-runewidth"
++	"image/png"
++	"io"
+ 	luar "layeh.com/gopher-luar"
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++	"sync"
+ 	"unicode"
+ 
+ 	"github.com/micro-editor/tcell/v2"
+@@ -120,7 +125,7 @@
+ 	case *tcell.EventMouse:
+ 		mx, my := e.Position()
+ 		if khatChrome() && len(t.List) == 1 && os.Getenv("KHAT_MENU_ACTIVE") == "" {
+-			home := my == 0 && mx >= 1 && mx < 1+runewidth.StringWidth(khatHomeText)
++			home := my == 0 && ((mx >= 1 && mx <= 3) || (mx >= 5 && mx <= 8))
+ 			if e.Buttons() == tcell.ButtonNone && t.khatHomePressed {
+ 				t.khatHomePressed = false
+ 				if home {
+@@ -174,6 +179,13 @@
+ // Display updates the names and then displays the tab bar
+ func (t *TabList) Display() {
+ 	t.UpdateNames()
++	if logoScreen, ok := screen.Screen.(khatLogoScreen); ok {
++		payload := ""
++		if khatChrome() && len(t.List) == 1 {
++			payload = khatLogo()
++		}
++		logoScreen.SetKhatHeaderLogo(payload)
++	}
+ 	if len(t.List) > 1 {
+ 		t.TabWindow.Display()
+ 	} else if khatChrome() && len(t.List) == 1 {
+@@ -433,7 +445,45 @@
+ 	return p
+ }
+ 
+-const khatHomeText = "Home ◆"
++const khatHomeText = "Home"
++
++type khatLogoScreen interface{ SetKhatHeaderLogo(string) }
++
++var khatLogoOnce sync.Once
++var khatLogoPayload string
++
++func khatLogo() string {
++	khatLogoOnce.Do(func() {
++		term := strings.ToLower(os.Getenv("TERM_PROGRAM"))
++		if os.Getenv("KHAT_NO_GRAPHICS") == "1" || os.Getenv("TMUX") != "" ||
++			(term != "ghostty" && term != "kitty" && os.Getenv("KITTY_WINDOW_ID") == "") {
++			return
++		}
++		path := os.Getenv("KHAT_HEADER_LOGO")
++		if path == "" {
++			return
++		}
++		info, err := os.Stat(path)
++		if err != nil || !info.Mode().IsRegular() || info.Size() > 65536 {
++			return
++		}
++		file, err := os.Open(path)
++		if err != nil {
++			return
++		}
++		defer file.Close()
++		data, err := io.ReadAll(io.LimitReader(file, 65537))
++		if err != nil || len(data) > 65536 {
++			return
++		}
++		cfg, err := png.DecodeConfig(bytes.NewReader(data))
++		if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 72 || cfg.Height > 72 {
++			return
++		}
++		khatLogoPayload = base64.StdEncoding.EncodeToString(data)
++	})
++	return khatLogoPayload
++}
+ 
+ func khatChrome() bool { return os.Getenv("KHAT_EDITOR_CHROME") == "1" }
+ func (t *TabList) khatHeader() {
+@@ -444,7 +494,7 @@
+ 	}
+ 	const title = "Khat Negar"
+ 	const suffix = " / "
+-	titleX := 1 + runewidth.StringWidth(khatHomeText+suffix)
++	titleX := 5 + runewidth.StringWidth(khatHomeText+suffix)
+ 	crumb := "Untitled"
+ 	if p := t.List[0].CurPane(); p != nil && p.Buf.Path != "" {
+ 		path := p.Buf.AbsPath
+@@ -484,8 +534,10 @@
+ 		accent = tcell.NewRGBColor(23, 146, 153)
+ 	}
+ 	plain := style.Underline(false).Bold(false)
+-	paint(1, khatHomeText+suffix, plain.Foreground(muted))
+-	paint(1+len("Home "), "◆", plain.Foreground(accent))
++	paint(5, khatHomeText+suffix, plain.Foreground(muted))
++	if _, ok := screen.Screen.(khatLogoScreen); !ok || w < 10 || khatLogo() == "" {
++		paint(2, "◆", plain.Foreground(accent))
++	}
+ 	paint(titleX, title, plain.Foreground(accent).Bold(true))
+ 	available := w - titleX - runewidth.StringWidth(title) - 2
+ 	if available > 0 {
+--- a/khat-tcell/tscreen.go
++++ b/khat-tcell/tscreen.go
+@@ -99,48 +99,50 @@
+ 
+ // tScreen represents a screen backed by a terminfo implementation.
+ type tScreen struct {
+-	ti        *terminfo.Terminfo
+-	h         int
+-	w         int
+-	fini      bool
+-	cells     CellBuffer
+-	in        io.Reader
+-	out       io.Writer
+-	buffering bool // true if we are collecting writes to buf instead of sending directly to out
+-	buf       bytes.Buffer
+-	escbuf    *bytes.Buffer
+-	paste     bool
+-	curstyle  Style
+-	style     Style
+-	evch      chan Event
+-	sigwinch  chan os.Signal
+-	quit      chan struct{}
+-	indoneq   chan struct{}
+-	keyexist  map[Key]bool
+-	keycodes  map[string]*tKeyCode
+-	keychan   chan []byte
+-	keytimer  *time.Timer
+-	keyexpire time.Time
+-	cx        int
+-	cy        int
+-	mouse     []byte
+-	clear     bool
+-	cursorx   int
+-	cursory   int
+-	wasbtn    bool
+-	acs       map[rune]string
+-	charset   string
+-	encoder   transform.Transformer
+-	decoder   transform.Transformer
+-	fallback  map[rune]string
+-	colors    map[Color]Color
+-	palette   []Color
+-	truecolor bool
+-	escaped   bool
+-	buttondn  bool
+-	rawseq    []string
+-	finiOnce  sync.Once
+-	saved     *term.State
++	ti                      *terminfo.Terminfo
++	h                       int
++	w                       int
++	fini                    bool
++	cells                   CellBuffer
++	in                      io.Reader
++	out                     io.Writer
++	khatLogo, khatDrawnLogo string
++	khatLogoW, khatLogoH    int
++	buffering               bool // true if we are collecting writes to buf instead of sending directly to out
++	buf                     bytes.Buffer
++	escbuf                  *bytes.Buffer
++	paste                   bool
++	curstyle                Style
++	style                   Style
++	evch                    chan Event
++	sigwinch                chan os.Signal
++	quit                    chan struct{}
++	indoneq                 chan struct{}
++	keyexist                map[Key]bool
++	keycodes                map[string]*tKeyCode
++	keychan                 chan []byte
++	keytimer                *time.Timer
++	keyexpire               time.Time
++	cx                      int
++	cy                      int
++	mouse                   []byte
++	clear                   bool
++	cursorx                 int
++	cursory                 int
++	wasbtn                  bool
++	acs                     map[rune]string
++	charset                 string
++	encoder                 transform.Transformer
++	decoder                 transform.Transformer
++	fallback                map[rune]string
++	colors                  map[Color]Color
++	palette                 []Color
++	truecolor               bool
++	escaped                 bool
++	buttondn                bool
++	rawseq                  []string
++	finiOnce                sync.Once
++	saved                   *term.State
+ 
+ 	sync.Mutex
+ }
+@@ -566,6 +568,9 @@
+ 	defer t.Unlock()
+ 
+ 	ti := t.ti
++	if t.khatDrawnLogo != "" {
++		t.writeString(khatLogoDelete)
++	}
+ 	t.cells.Resize(0, 0)
+ 	t.TPuts(ti.ShowCursor)
+ 	t.TPuts(ti.AttrOff)
+@@ -895,6 +900,39 @@
+ 	}
+ }
+ 
++func (t *tScreen) SetKhatHeaderLogo(payload string) {
++	t.Lock()
++	t.khatLogo = payload
++	t.Unlock()
++}
++
++const khatLogoDelete = "\x1b_Ga=d,d=I,i=8726107,q=2;\x1b\\"
++
++func (t *tScreen) drawKhatHeaderLogo(force bool) {
++	payload := t.khatLogo
++	if t.w < 10 || t.h < 2 {
++		payload = ""
++	}
++	if !force && payload == t.khatDrawnLogo && t.w == t.khatLogoW && t.h == t.khatLogoH {
++		return
++	}
++	if t.khatDrawnLogo != "" {
++		t.writeString(khatLogoDelete)
++	}
++	t.khatDrawnLogo, t.khatLogoW, t.khatLogoH = payload, t.w, t.h
++	if payload == "" {
++		return
++	}
++	t.TPuts(t.ti.TGoto(1, 0))
++	ctl := "a=T,t=d,f=100,i=8726107,c=3,r=1,C=1,q=2,"
++	for len(payload) > 4096 {
++		t.writeString("\x1b_G" + ctl + "m=1;" + payload[:4096] + "\x1b\\")
++		ctl = ""
++		payload = payload[4096:]
++	}
++	t.writeString("\x1b_G" + ctl + "m=0;" + payload + "\x1b\\")
++}
++
+ func (t *tScreen) draw() {
+ 	// clobber cursor position, because we're gonna change it all
+ 	t.cx = -1
+@@ -909,7 +947,8 @@
+ 	// hide the cursor while we move stuff around
+ 	t.hideCursor()
+ 
+-	if t.clear {
++	redraw := t.clear
++	if redraw {
+ 		t.clearScreen()
+ 	}
+ 
+@@ -928,6 +967,7 @@
+ 		}
+ 	}
+ 
++	t.drawKhatHeaderLogo(redraw)
+ 	// restore the cursor
+ 	t.showCursor()
+ 

@@ -48,19 +48,21 @@ with tempfile.TemporaryDirectory(prefix="khat-clean-home-") as root:
  assert not any(home.iterdir())
  # Exact extracted binary is independently runnable, even before installing a launcher.
  out=subprocess.check_output([exe,"--version"],env={"HOME":str(home),"PATH":"/usr/bin:/bin"},text=True)
- assert out.strip()=="KHAT 1.0.1"
+ assert out.strip()=="KHAT 2.0.0"
  for (cols,rows,ghost) in [(100,26,False),(44,16,False),(36,12,False),(132,30,True)]:
   s=Session(home,[],cols,rows,ghost)
   try:
-   s.expect("1.0.1")
-   if not ghost:
+   s.expect("Khat Home")
+   if rows >= 16:
+    s.expect("2.0.0")
+   if not ghost and rows >= 16:
     frame=s.frame
     author="توسعه داده شده توسط پویا بهرامی".encode()
-    assert author in frame and "نسخه: 1.0.1".encode() in frame
+    assert author in frame and "نسخه: 2.0.0".encode() in frame
     pos=lambda needle: int(re.findall(rb'\x1b\[(\d+);\d+H',frame[:frame.index(needle)])[-1])
-    assert pos(author)+1==pos(b"1.0.1")<rows-1
-    assert b";166;173;200m" in frame[:frame.index(b"1.0.1")][-80:] or b";92;95;119m" in frame[:frame.index(b"1.0.1")][-80:]
-   else:
+    assert pos(author)+1==pos(b"2.0.0")<rows-1
+    assert b";166;173;200m" in frame[:frame.index(b"2.0.0")][-80:] or b";92;95;119m" in frame[:frame.index(b"2.0.0")][-80:]
+   elif ghost:
     s.expect(b"i=8726101,")
   finally:s.close()
  assert not any(home.iterdir())
@@ -76,6 +78,7 @@ with tempfile.TemporaryDirectory(prefix="khat-clean-home-") as root:
   assert p.read_text().startswith("# Clean package")
   start=len(s.frame);s.key(b"\x1d")
   s.expect(b"\x1b[2;1H\x1b_Ga=p,",start,8)
+  s.expect(b"i=8726103,p=1",start,8)
   start=len(s.frame);s.key("ث".encode())
   s.expect("Ctrl+S",start)
   assert (home/".config"/"khat"/"editor").is_dir()

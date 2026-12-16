@@ -6,10 +6,13 @@ From a clean Micro checkout with Go dependencies available:
 
 ```sh
 git apply /path/to/micro-v2.0.15.patch
+git apply /path/to/khan-start-selection.patch
+git apply /path/to/khat-negar-chrome.patch
 go mod download github.com/micro-editor/tcell/v2@v2.0.13
 cp -R "$(go env GOMODCACHE)/github.com/micro-editor/tcell/v2@v2.0.13" ./khat-tcell
 chmod -R u+w ./khat-tcell
 git apply --directory=khat-tcell /path/to/tcell-v2.0.13.patch
+git apply /path/to/khat-negar-logo.patch
 go test ./internal/display ./internal/action ./internal/buffer
 go test github.com/micro-editor/tcell/v2 -run '^TestKhat'
 CGO_ENABLED=0 go build -trimpath -o micro-rtl-bin ./cmd/micro

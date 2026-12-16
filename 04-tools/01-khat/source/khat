@@ -2,7 +2,7 @@
 # KHAT / خط — isolated launcher for existing mdd and Micro RTL.
 set -eu
 
-version=1.0.1
+version=2.0.0
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 stage=$script_dir
 if [ "${script_dir##*/}" = bin ] && [ -f "$script_dir/../libexec/khat_ui.py" ]; then
@@ -18,6 +18,9 @@ if [ -z "${KHAT_UI_FILE:-}" ]; then
 fi
 if [ -z "${KHAT_LOGO:-}" ] && [ -f "$stage/share/logo.png" ]; then
     export KHAT_LOGO=$stage/share/logo.png
+fi
+if [ -z "${KHAT_HEADER_LOGO:-}" ] && [ -f "$stage/share/logo-header.png" ]; then
+    export KHAT_HEADER_LOGO=$stage/share/logo-header.png
 fi
 KHAT_VERSION=$version
 export KHAT_MAIN_MENU KHAT_VERSION
@@ -41,41 +44,72 @@ raw_fallback=$HOME/.local/bin/micro-rtl
 
 usage() {
     cat <<'HELP'
-KHAT 1.0.1
+KHAT 2.0.0
 
 Browse, read, and edit text inside your terminal. Rich Markdown supports
 right-to-left Persian alongside English, with tables, links, and images.
 
 USAGE
 ----------------------------------------
-  khat                       Open the main menu
-  khat gard [DIR]            Browse files (default: current folder)
+> khat                       Open Khat Home
+> khat --help                Show this help
+> khat --version             Show the installed version
 
-  khat FILE                  Read a file (rich preview for Markdown)
-  khat nama FILE             Same as khat FILE (text and static image previews)
+KHAT GARD : Browse files and folders.
+> khat gard [DIR]            Open a folder (default: current folder)
 
-  khat negar [FILE]          Edit a file or start an untitled buffer
-  khat -n [FILE]              Short for khat negar [FILE]
+KHAT NAMA : Read files with formatting and previews.
+> khat nama FILE             Open a file
+> khat FILE                  Short form
 
-  khat --help                Show this help
-  khat --version             Show the installed version
+KHAT NEGAR : Edit a file or start a new draft.
+> khat negar [FILE]          Open the editor
+> khat -n [FILE]             Short for khat negar [FILE]
+
+KHAT KHAN : Read command output. Run the command normally, then pipe it into khat khan.
+
+  ┌───────────────────────────────────────────────────────────────────┐
+  │ SUPPORTED INPUT                                                   │
+  │ Git          git diff, git show, git log, git log --graph,        │
+  │              git status                                           │
+  │ GitHub       gh pr diff NUMBER                                    │
+  │ Search       rg -n PATTERN PATH                                   │
+  │ Paths        find PATH                                            │
+  │ Diagnostics  tsc --noEmit 2>&1                                    │
+  │ Text         printf 'Hello\n'                                     │
+  └───────────────────────────────────────────────────────────────────┘
+
+  Use the same ending for each. e.g. :
+> git diff | khat khan
+
+  * Unknown formats are shown as text. Khat Khan doesn't run the command.
+
+SETTINGS
+----------------------------------------
+> khat settings              Open local preferences
+> khat settings --inline     Change preferences in the current terminal
 
 KEYS
 ----------------------------------------
   Ctrl+\                     Main menu (return to resume the same view or buffer)
   Ctrl+Q                     Close the current view
-  Reader: e / Ctrl+E edit; ? / F1 help. Editor: Ctrl+S save; Ctrl+] preview; Ctrl+G help.
-  Outside the editor, Ctrl+/ opens help when your terminal sends a distinct key.
-  If a terminal intercepts a shortcut, use the on-screen hint or the alternate key.
+  Reader: e / Ctrl+E edit; ? / F1 help.
+  Editor: Ctrl+S save; Ctrl+] preview; Ctrl+G help.
 
 REQUIREMENTS
 ----------------------------------------
-  Tested on Apple Silicon macOS and Debian 13 Linux x86_64.
-  The menu and file browser need Python 3.9+ (set KHAT_PYTHON to choose it).
-  On macOS, Apple Command Line Tools provides /usr/bin/python3.
-  On Linux, use the system Python 3.9+.
-  Ghostty or Kitty can show inline graphics; other terminals use a live text view.
-  A Nerd Font is optional. Both platform packages bundle the viewer and editor.
+ - Tested on Apple Silicon macOS and Debian 13 Linux x86_64.
+ - The menu and file browser need Python 3.9+ (set KHAT_PYTHON to choose it).
+ - On macOS, Apple Command Line Tools provides /usr/bin/python3.
+ - On Linux, use the system Python 3.9+.
+ - Ghostty or Kitty can show inline graphics; other terminals use a live text view.
+ - A Nerd Font is optional. Both platform packages bundle the viewer and editor.
+
+RECOMMENDED SETUP
+----------------------------------------
+ - RTL support for Persian and mixed-direction text is built into Khat.
+ - Ghostty is optional and recommended for inline image previews.
+ - macOS with Homebrew: brew install --cask ghostty
 HELP
 }
 
@@ -146,7 +180,7 @@ edit() {
     exec "$KHAT_EDITOR_BIN" "$@"
 }
 ui() {
-    require_tty
+    if [ "$1" != reader ]; then require_tty; fi
     KHAT_UI_SELF=$KHAT_MAIN_MENU
     export KHAT_UI_SELF
     export KHAT_UI_VIEWER="$viewer"
@@ -210,7 +244,81 @@ case "$1" in
         [ "$#" -eq 1 ] || fail 'Usage: khat nama FILE'
         open_file "$1"
         ;;
-    negar|-n) shift; [ "$#" -le 1 ] || fail 'Usage: khat negar [FILE]'; edit "$@" ;;
+    settings)
+        shift
+        settings_dir=$stage
+        [ ! -f "$stage/libexec/khat_settings.py" ] || settings_dir=$stage/libexec
+        py=${KHAT_PYTHON:-python3}
+        case "${1:-}" in
+            '') if [ -t 0 ] && [ -t 1 ]; then ui settings "$PWD"; else set -- --list; fi ;;
+            --menu) [ "$#" -eq 1 ] || fail 'Too many arguments.'; ui settings "$PWD" ;;
+            --edit)
+                [ "$#" -eq 1 ] || fail 'Too many arguments.'
+                settings_path=$("$py" -B "$settings_dir/khat_settings.py" --file)
+                edit "$settings_path"
+                ;;
+            --shell)
+                case "$#:${2:-}" in
+                    1:) unset KHAT_SHELL_DEMO ;;
+                    2:--demo) export KHAT_SHELL_DEMO=1 ;;
+                    *) fail 'Usage: khat settings --shell [--demo]' ;;
+                esac
+                require_tty
+                zsh=$(command -v zsh) || fail 'The settings shell needs Zsh.'
+                export KHAT_SETTINGS_ENTRY="${KHAT_SETTINGS_ENTRY:-$KHAT_MAIN_MENU}"
+                export ZDOTDIR="$settings_dir/settings-shell"
+                exec "$zsh" -o NO_GLOBAL_RCS -i
+                ;;
+        esac
+        exec "$py" -B "$settings_dir/khat_settings.py" "$@"
+        ;;
+    khan)
+        shift
+        source=auto
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --grep|--paths|--log|--status|--pr|--diagnostics)
+                    [ "$source" = auto ] || fail 'Choose one input format.'
+                    source=${1#--}
+                    ;;
+                --command)
+                    [ "$#" -ge 2 ] || fail '--command needs a display label.'
+                    export KHAT_COMMAND_LABEL="$2"
+                    shift
+                    ;;
+                *) fail 'Usage: COMMAND | khat khan [--grep|--paths|--log|--status|--pr|--diagnostics] [--command LABEL]' ;;
+            esac
+            shift
+        done
+        ui reader "$source"
+        ;;
+    negar|-n)
+        shift
+        if [ "${1:-}" = --line ]; then
+            [ "$#" -eq 3 ] || [ "$#" -eq 5 ] || fail 'Usage: khat negar --line LINE[:COLUMN] [--column COLUMN] FILE'
+            position=$2
+            shift 2
+            if [ "$#" -eq 3 ]; then
+                [ "$1" = --column ] || fail 'Expected --column.'
+                case "$position" in *:*) fail 'Column specified twice.' ;; esac
+                position=$position:$2
+                shift 2
+            fi
+            line=${position%%:*}
+            case "$line" in ''|*[!0-9]*) fail 'Expected a positive line number.' ;; esac
+            case "$line" in *[1-9]*) ;; *) fail 'Expected a positive line number.' ;; esac
+            case "$position" in
+                *:*)
+                    column=${position#*:}
+                    case "$column" in ''|*[!0-9]*) fail 'Expected a positive column number.' ;; esac
+                    case "$column" in *[1-9]*) ;; *) fail 'Expected a positive column number.' ;; esac
+                    ;;
+            esac
+            normalize "$1"
+            edit "$normalized" "+$position"
+        fi
+        [ "$#" -le 1 ] || fail 'Usage: khat negar [FILE]'; edit "$@"
+        ;;
     view|edit|--view|--edit|--new) fail 'Use khat gard to browse, khat nama FILE to read, or khat negar (-n) to edit.' ;;
     --) shift; [ "$#" -eq 1 ] || fail 'Usage: khat -- FILE'; open_file "$1" ;;
     -*) fail "Unknown option: $1 (use -- before a file name that begins with -)" ;;
