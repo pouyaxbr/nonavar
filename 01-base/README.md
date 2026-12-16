@@ -19,7 +19,7 @@
 این دستور به‌ترتیب Homebrew، فونت و آیکن‌ها، افزونه‌های Zsh، استارشیپ و در آخر گوستی رو آماده می‌کنه. اگه دستی پیش می‌ری، از همین ترتیب جدول برو. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- base
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- base
 ```
 
 📌 فقط یکی رو می‌خوای؟ از جدول بالا روی اسمش بزن تا دستور نصب تکی‌ش رو ببینی.
@@ -29,7 +29,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 ---

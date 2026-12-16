@@ -15,7 +15,7 @@
 برای نصب خط، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools/khat
 ```
 
 اگه خط از قبل نصب باشه، دست‌نخورده می‌مونه.
@@ -25,7 +25,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 این دستور فقط ایستگاه ابزارها رو راه می‌اندازه.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- tools
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools
 ```
 
 ### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
@@ -33,7 +33,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 وقتی «خط» در دسترس باشه، نو نوار خط نگار رو به‌عنوان ادیتور پیش‌فرض Zsh تنظیم می‌کنه. مثلاً Git برای نوشتن پیام کامیت می‌تونه همون‌جا خط نگار رو باز کنه. `khat FILE` همچنان فایل رو برای خوندن توی خط نما باز می‌کنه. اگه خط نصب نباشه، ادیتور قبلیت عوض نمی‌شه.

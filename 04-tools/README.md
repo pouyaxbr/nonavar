@@ -15,7 +15,7 @@
 این دستور ایستگاه ابزارها رو راه می‌اندازه. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- tools
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- tools
 ```
 
 📌 فقط یکی رو می‌خوای؟ از جدول بالا روی اسمش بزن تا دستور نصب تکی‌ش رو ببینی.
@@ -25,7 +25,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 ---

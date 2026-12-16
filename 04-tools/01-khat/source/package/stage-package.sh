@@ -15,13 +15,16 @@ for file in khat_ui.py khat_document.py khat_local.py; do
     install -m 644 "$runtime/$file" "$root/libexec/$file"
 done
 install -m 644 "$runtime/share/logo.png" "$root/share/logo.png"
-for sub in renderer editor; do
+for sub in renderer editor toolchains; do
     if [ -d "$runtime/THIRD_PARTY/$sub" ]; then
         mkdir "$root/THIRD_PARTY/$sub"
         cp -R "$runtime/THIRD_PARTY/$sub/." "$root/THIRD_PARTY/$sub/"
     fi
 done
 install -m 644 "$runtime/THIRD_PARTY/NOTICE.md" "$root/THIRD_PARTY/NOTICE.md"
+if [ -f "$runtime/THIRD_PARTY/BUILD.md" ]; then
+    install -m 644 "$runtime/THIRD_PARTY/BUILD.md" "$root/THIRD_PARTY/BUILD.md"
+fi
 # No mutable HOME state, previous installations, private source tree, or build caches.
 if find "$root" \( -type l -o -type s -o -type p \) | grep -q .; then
     echo "Unexpected special files in package." >&2
@@ -31,7 +34,12 @@ version=$("$root/bin/khat" --version | sed -n 's/^KHAT //p')
 case "$version" in
     ""|*[!0-9.]*) exit 1 ;;
 esac
-archive=$out/khat-v$version-macos-arm64.tar.gz
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64) platform=macos-arm64 ;;
+    Linux:x86_64) platform=linux-x86_64 ;;
+    *) echo "Unsupported package build platform." >&2; exit 1 ;;
+esac
+archive=$out/khat-v$version-$platform.tar.gz
 COPYFILE_DISABLE=1 /usr/bin/tar -czf "$archive" -C "$out" khat
 shasum -a 256 "$archive"
 

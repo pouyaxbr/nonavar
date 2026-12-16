@@ -13,7 +13,7 @@
 برای نصب ایزا، این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- boosters/eza
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- boosters/eza
 ```
 
 
@@ -22,7 +22,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 این دستور فقط ایستگاه بوسترها رو نصب می‌کنه.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer" -- boosters
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- boosters
 ```
 
 ### ⚡ نصب آسان پیشنهادی <kbd>پکیج نو نوار</kbd>
@@ -30,7 +30,7 @@ installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonav
 برای نصب کامل نو نوار این راه رو پیشنهاد می‌کنیم: خودش چهار ایستگاه رو به‌ترتیب جلو می‌بره تا پیش‌نیازها اول آماده بشن. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
-installer=$(/usr/bin/curl -fsSL https://raw.githubusercontent.com/pouyaxbr/nonavar/v1.0.0/bootstrap.sh) && /bin/bash -c "$installer"
+installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.0.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer"
 ```
 
 ## 🧪 یه بار امتحانش کن

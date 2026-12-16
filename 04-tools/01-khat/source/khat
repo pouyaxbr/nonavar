@@ -70,11 +70,12 @@ KEYS
 
 REQUIREMENTS
 ----------------------------------------
-  Tested on macOS with Apple Silicon. Ghostty is recommended for inline graphics.
-  The menu and file browser need Python 3.9+ (Apple Command Line Tools provides
-  /usr/bin/python3; set KHAT_PYTHON to use another Python executable).
-  Rich graphics depend on the terminal; other terminals use a live text view.
-  A Nerd Font is optional. The macOS arm64 package bundles both companions.
+  Tested on Apple Silicon macOS and Debian 13 Linux x86_64.
+  The menu and file browser need Python 3.9+ (set KHAT_PYTHON to choose it).
+  On macOS, Apple Command Line Tools provides /usr/bin/python3.
+  On Linux, use the system Python 3.9+.
+  Ghostty or Kitty can show inline graphics; other terminals use a live text view.
+  A Nerd Font is optional. Both platform packages bundle the viewer and editor.
 HELP
 }
 
@@ -166,7 +167,10 @@ ui() {
     if [ -n "$python" ] && [ -f "$uifile" ] && "$python" -B -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
         exec "$python" -B "$uifile" "$@"
     fi
-    fail "The main menu and browser require Python 3.9+. Choose an installed Python with KHAT_PYTHON or install Apple Command Line Tools."
+    if [ "$(uname -s)" = Darwin ]; then
+        fail "The menu and browser need Python 3.9+. Set KHAT_PYTHON or install Apple Command Line Tools."
+    fi
+    fail "The menu and browser need system Python 3.9+. Set KHAT_PYTHON to choose another installation."
 }
 open_file() {
     normalize "$1"

@@ -23,10 +23,14 @@ prepare_links() {
     esac
   done
   if [[ "$ghost" -eq 1 ]]; then
-    file="$mac/config.ghostty"
-    for candidate in "$mac/config" "$mac/config.ghostty" "$xdg/ghostty/config" "$xdg/ghostty/config.ghostty"; do
-      if [[ -e "$candidate" || -L "$candidate" ]]; then file=$candidate; break; fi
-    done
+    if [[ "${platform:-}" == linux-x86_64 ]]; then
+      file="$xdg/ghostty/config.ghostty"
+    else
+      file="$mac/config.ghostty"
+      for candidate in "$mac/config" "$mac/config.ghostty" "$xdg/ghostty/config" "$xdg/ghostty/config.ghostty"; do
+        if [[ -e "$candidate" || -L "$candidate" ]]; then file=$candidate; break; fi
+      done
+    fi
     queue_link "$file" "config-file = $target/ghostty.config" "config-file = \"$target/ghostty.config\""
   fi
   if [[ "$z" -eq 1 ]]; then
@@ -38,6 +42,7 @@ activate_links() {
   local i file line backup
   for ((i=0;i<${#link_paths[@]};i++)); do
     file=${link_paths[$i]}; line=${link_lines[$i]}
+    if [[ "${ghostty_failed:-0}" == 1 && "$line" == "config-file = $target/ghostty.config" ]]; then continue; fi
     [[ ! -L "$file" && ! -L "${file%/*}" ]] || fail "Startup path became a symlink: $file"
     mkdir -p -- "${file%/*}"
     if [[ -e "$file" ]]; then

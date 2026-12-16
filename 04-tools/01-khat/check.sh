@@ -8,7 +8,7 @@ fail() {
 }
 
 command -v khat >/dev/null 2>&1 ||
-    fail 'Khat was not found on PATH. No bundled installer is published yet.'
+    fail 'Khat was not found on PATH. Run the Khat installation step first.'
 reported=$(khat --version 2>/dev/null) ||
     fail 'Khat is on PATH, but khat --version did not succeed.'
 major=$(printf '%s\n' "$reported" | LC_ALL=C awk '

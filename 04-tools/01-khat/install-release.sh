@@ -2,17 +2,36 @@
 # Uses a pinned GitHub release. Nothing overwrites an existing user launcher.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+fail() { printf 'Khat: %s\n' "$*" >&2; exit 1; }
+case "$(uname -s)/$(uname -m)" in
+  Darwin/arm64) platform=darwin-arm64; asset_platform=macos-arm64 ;;
+  Linux/x86_64) platform=linux-x86_64; asset_platform=linux-x86_64 ;;
+  *) fail 'No package for this operating system and architecture.' ;;
+esac
 export PATH="$PATH:$HOME/.local/bin"
 if "$here/check.sh" 2>/dev/null; then exit 0; fi
-fail() { printf 'Khat: %s\n' "$*" >&2; exit 1; }
-row=$(awk 'NF && $1 !~ /^#/ { print }' "$here/release.tsv")
-if [[ -z "$row" ]]; then printf 'Khat package is not available yet.\n' >&2; exit 4; fi
-[[ "$row" != *$'\n'* ]] || fail "Expected one pinned release."
+if ! row=$(LC_ALL=C awk -v platform="$platform" '
+  NF && $1 !~ /^#/ {
+    if (NF != 4 || ($1 != "darwin-arm64" && $1 != "linux-x86_64") || seen[$1]++) exit 2
+    if ($1 == platform) { print $2, $3, $4 }
+  }
+' "$here/release.tsv"); then
+  fail 'Invalid or duplicate release record.'
+fi
+if [[ -z "$row" ]]; then
+  printf 'No Khat package has been published for %s.\n' "$platform" >&2
+  exit 4
+fi
 read -r tag asset digest extra <<< "$row"
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$asset" =~ ^khat-v([0-9]+\.[0-9]+\.[0-9]+)-macos-arm64\.tar\.gz$ ]] || fail "Invalid release or package name."
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$asset" =~ ^khat-v([0-9]+\.[0-9]+\.[0-9]+)-${asset_platform}\.tar\.gz$ ]] || fail "Invalid release or package name."
 khat_version=${BASH_REMATCH[1]}
 package="khat-v$khat_version"
 [[ "$digest" =~ ^[0-9a-f]{64}$ && -z "$extra" ]] || fail "Invalid release record."
+if [[ "$platform" == linux-x86_64 ]]; then
+  python=${KHAT_PYTHON:-python3}
+  "$python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1 ||
+    fail 'Python 3.9 or later is required. Install python3 on Debian, then retry.'
+fi
 local_bin="$HOME/.local/bin"
 base="$HOME/.local/opt/nonavar-khat"
 prefix="$base/$package"
@@ -24,7 +43,11 @@ if [[ ! -e "$prefix" ]]; then
   work=$(mktemp -d "$base/.download.XXXXXXXX")
   trap 'rm -rf -- "$work"' EXIT
   /usr/bin/curl -fSL --retry 2 -o "$work/$asset" "https://github.com/pouyaxbr/nonavar/releases/download/$tag/$asset"
-  actual=$(shasum -a 256 "$work/$asset" | awk '{print $1}')
+  if [[ "$platform" == linux-x86_64 ]]; then
+    actual=$(sha256sum "$work/$asset" | awk '{print $1}')
+  else
+    actual=$(shasum -a 256 "$work/$asset" | awk '{print $1}')
+  fi
   [[ "$actual" == "$digest" ]] || fail "Checksum mismatch. Nothing was activated."
   /usr/bin/tar -tzf "$work/$asset" | awk '$0 !~ /^khat(\/|$)/ || $0 ~ /(^|\/)\.\.(\/|$)/ { bad=1 } END { exit bad }' || fail "Unexpected archive paths."
   /usr/bin/tar -tvzf "$work/$asset" | awk '$0 !~ /^[-d]/ { bad=1 } END { exit bad }' || fail "Unexpected links in archive."
