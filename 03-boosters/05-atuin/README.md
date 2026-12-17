@@ -43,4 +43,4 @@ echo nonavar-check
 
 ---
 
-<p dir="rtl"><a href="../06-delta/README.md"><kbd>راهنمای بعدی: دلتا ↪</kbd></a></p>
+<p dir="rtl"><a href="../06-tldr/README.md"><kbd>راهنمای بعدی: تی‌ال‌دی‌آر ↪</kbd></a></p>

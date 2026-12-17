@@ -2,7 +2,7 @@
 HISTSIZE=0
 SAVEHIST=0
 unset HISTFILE
-PS1='Khat preview %~ %# '
+PS1='Khat shell %~ %# '
 
 function khat { "$KHAT_SETTINGS_ENTRY" "$@" }
 function _khat_on {
@@ -41,14 +41,13 @@ function git {
         *) command git "$@"; return;;
     esac
     if [[ -t 0 && -t 1 ]] && _khat_on "git-$sub"; then
-        local arg graph=0 native_format=0
+        local arg native_format=0
         for arg in "${@:2}"; do
             case $arg in
                 --) break;;
-                --help|-h|--output|--output=*|--ext-diff|--no-patch) command git "$@"; return;;
+                --help|-h|--output|--output=*|--ext-diff|--no-patch|--word-diff|--word-diff=*|--word-diff-regex|--word-diff-regex=*|--color-words|--color-words=*) command git "$@"; return;;
                 -s) if [[ $sub != status ]]; then command git "$@"; return; fi;;
-                --graph) graph=1;;
-                --format|--format=*|--pretty|--pretty=*|--oneline|--stat|--patch|-p) native_format=1;;
+                --format|--format=*|--pretty|--pretty=*|--oneline|--stat|--numstat|--shortstat|--name-only|--name-status|--raw|--patch|-p|--show-signature|-z|--no-graph|--no-oneline) native_format=1;;
             esac
         done
         local -a rc
@@ -60,8 +59,8 @@ function git {
               (*' --short '*|*' -s '*|*' --porcelain '*|*' --porcelain=v1 '*) ;;
               (*) command git "$@"; return;;
             esac
-        elif [[ $sub == log && $graph == 1 && $native_format == 0 ]]; then
-            arguments=(log --oneline "${@:2}")
+        elif [[ $sub == log && $native_format == 0 ]]; then
+            arguments=(log --graph --oneline --decorate=short "${@:2}")
         elif [[ $sub == log && $native_format == 1 ]]; then
             case " $* " in
                 (*' --oneline '*) ;;
@@ -77,7 +76,7 @@ function git {
 function gh {
     if [[ -t 0 && -t 1 && $1 == pr && $2 == view && $# -le 3 && $3 != -* ]] && _khat_on pr-view; then
         local -a rc
-        command gh "$@" --json number,title,body,author,baseRefName,headRefName,state,isDraft,reviewDecision,latestReviews,changedFiles,additions,deletions | _khat_read pr gh "$@"
+        command gh "$@" --json number,title,body,author,baseRefName,headRefName,state,isDraft,reviewDecision,latestReviews,changedFiles,additions,deletions,statusCheckRollup,url | KHAT_PR_ACTION=1 _khat_read pr gh "$@"
         rc=( "${pipestatus[@]}" )
         return $(( rc[1] ? rc[1] : rc[2] ))
     fi

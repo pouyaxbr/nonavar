@@ -1,0 +1,58 @@
+--- a/src/viewer/view.rs
++++ b/src/viewer/view.rs
+@@ -2380,7 +2380,7 @@
+         let before = self.stamp.clone();
+         self.leave_screen();
+         trace::mark("editor start");
+-        let result = editor::run(&self.file);
++        let result = self.edit_match().unwrap_or_else(|| editor::run(&self.file));
+         trace::mark("editor exit");
+         self.enter_screen(true);
+         match result {
+@@ -2389,6 +2389,46 @@
+             Ok(()) => {}
+         }
+         trace::mark("editor reload");
++    }
++
++    /// Rendered text can omit Markdown syntax. Select only a unique literal
++    /// hit in the corresponding source block; otherwise navigate to its start.
++    fn edit_match(&self) -> Option<Result<(), String>> {
++        if self.stdin || self.code || self.app.query.is_empty() {
++            return None;
++        }
++        let (first, last, needle) = self.engine.current_search_source()?;
++        let launcher = std::env::var_os("KHAT_EDITOR_PREVIEW")?;
++        if needle.is_empty() || needle.contains('\n') {
++            return None;
++        }
++        let mut hit = None;
++        let mut ambiguous = false;
++        for (i, row) in self.src.lines().enumerate().skip(first.checked_sub(1)? as usize)
++            .take(last.saturating_sub(first) as usize + 1) {
++            if row.len() > 8192 { continue; }
++            for (byte, _) in row.match_indices(&needle) {
++                if hit.is_some() {
++                    ambiguous = true;
++                    break;
++                }
++                let a = row[..byte].chars().count();
++                hit = Some((i + 1, row, a, a + needle.chars().count()));
++            }
++            if ambiguous { break; }
++        }
++        let mut cmd = std::process::Command::new(launcher);
++        cmd.arg("negar").arg("--line").env("MICRO_RTL_PARENT_MDD", "1")
++            .env_remove("KHAT_KHAN_LINE").env_remove("KHAT_KHAN_EXPECT").env_remove("KHAT_SELECT_RANGE");
++        if let Some((line,row,a,b)) = hit.filter(|_| !ambiguous) {
++            cmd.arg(format!("{line}:{}", a+1)).env("KHAT_KHAN_LINE", line.to_string())
++                .env("KHAT_KHAN_EXPECT", row).env("KHAT_SELECT_RANGE", format!("{a}:{b}"));
++        } else {
++            cmd.arg(first.to_string());
++        }
++        let result = cmd.arg(&self.file).status().map_err(|e| format!("Could not open Khat Negar: {e}"))
++            .and_then(|status| if status.success() { Ok(()) } else { Err(format!("Khat Negar failed ({status})")) });
++        Some(result)
+     }
+ 
+     fn main_menu(&mut self) {

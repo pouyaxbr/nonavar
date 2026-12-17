@@ -1,0 +1,17 @@
+--- a/src/render/engine.rs
++++ b/src/render/engine.rs
+@@ -486,6 +486,14 @@
+         st.matches.clone().into_iter().map(|(a, b)| self.rects_of(st, a, b)).collect()
+     }
+ 
++    /// Return the logical match text and its source block, not a visual column.
++    pub fn current_search_source(&self) -> Option<(u32, u32, String)> {
++        let st = self.st.borrow();
++        let &(a, b) = st.matches.get(st.cur?)?;
++        let block = st.page.blocks.iter().find(|block| block.start > 0 && block.tx.0 <= a && b <= block.tx.1)?;
++        Some((block.start, block.end, st.page.text_str(a, b)))
++    }
++
+     pub fn search_current(&self, i: usize) -> Vec<Rect> {
+         let mut st = self.st.borrow_mut();
+         let st = &mut *st;

@@ -11,9 +11,12 @@ install -m 755 "$runtime/khat" "$root/bin/khat"
 install -m 755 "$runtime/bin/khat-nama" "$root/bin/khat-nama"
 install -m 755 "$runtime/editor/khat-editor" "$root/editor/khat-editor"
 install -m 755 "$runtime/editor/micro-rtl-bin" "$root/editor/micro-rtl-bin"
-for file in khat_ui.py khat_document.py khat_local.py khat_reader.py khat_settings.py; do
+for file in khat_ui.py khat_document.py khat_local.py khat_reader.py khat_settings.py khat_gard_files.py khat-live.zsh; do
     install -m 644 "$runtime/$file" "$root/libexec/$file"
 done
+if [ "$(uname -s)" = Darwin ]; then
+    install -m 755 "$runtime/libexec/khat-gard-trash" "$root/libexec/khat-gard-trash"
+fi
 install -m 644 "$runtime/settings-shell/.zshrc" "$root/libexec/settings-shell/.zshrc"
 install -m 755 "$runtime/settings-shell/khat-editor" "$root/libexec/settings-shell/khat-editor"
 install -m 644 "$runtime/share/logo.png" "$root/share/logo.png"

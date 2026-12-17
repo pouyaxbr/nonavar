@@ -33,6 +33,7 @@ class Row:
     column: Optional[int] = None
     severity: Optional[str] = None
     group: Optional[str] = None
+    refs: Tuple[str, ...] = field(default_factory=tuple)
 
 
 def input_text(data):
@@ -100,6 +101,11 @@ def parse(data):
     if lines[-1] == '':
         lines.pop()
     git = any(line.startswith('diff --git ') for line in lines)
+    # Combined hunks and word-diff have different coordinate rules.
+    if any(line.startswith(('diff --cc ', 'diff --combined ', '@@@ ')) for line in lines) or (
+        git and any(line.startswith(('[-','{+','~')) for line in lines)
+    ):
+        return 'text', [Row('text', t) for t in lines]
     # A standalone GNU unified diff needs three consecutive structural headers.
     unified = any(a.startswith('--- ') and b.startswith('+++ ') and HUNK.match(c)
                   for a, b, c in zip(lines, lines[1:], lines[2:]))
@@ -156,6 +162,15 @@ def parse(data):
                 continue
             left = right = 0
             kind = 'meta'
+        elif git_prefix and file_row and line.startswith(("rename from ", "copy from ")):
+            old_path = header_path(line.split(" ", 2)[2])
+            kind = 'meta'
+        elif git_prefix and file_row and line.startswith(("rename to ", "copy to ")):
+            name = header_path(line.split(" ", 2)[2])
+            if name:
+                file_row.label = f"{old_path} → {name}" if old_path else name
+                file_row.path = name
+            kind = 'meta'
         elif line.startswith('+++ ') and index and lines[index-1].startswith('--- '):
             path = header_path(line[4:])
             if git_prefix and path and path.startswith('b/'):
@@ -165,7 +180,7 @@ def parse(data):
                 path = None
             kind = 'path'
             if file_row:
-                file_row.label = path or old_path
+                file_row.label = (f'{old_path} → {path}' if path and old_path and path != old_path and file_row.label else path or old_path)
                 file_row.path = path
         elif line.startswith('--- ') and index+1 < len(lines) and lines[index+1].startswith('+++ '):
             kind = 'path'
@@ -276,6 +291,40 @@ def parse_diagnostics(data):
     return 'diagnostics',rows
 
 
+def split_refs(text):
+    # Refs printed by --decorate have no spaces, except the HEAD arrow.
+    m = re.match(r'^\(([^()]+)\) (.*)$', text)
+    if not m:
+        return text, ()
+    refs = tuple(m[1].split(', '))
+    if all(re.fullmatch(r'(?:HEAD -> |tag: )?[^\s,()]+', r) for r in refs):
+        return m[2], refs
+    return text, ()
+
+
+def status_branch(line):
+    text = line.removeprefix('## ')
+    m = re.fullmatch(r'(.+?)(?:\.\.\.(.+?))?(?: \[([^\]]+)\])?', text)
+    if not m or not m[2]:
+        return f'Branch: {text}'
+    relation = m[3] or 'up to date'
+    return f'{m[1]}  →  {m[2]}  ·  {relation} (last fetched)'
+
+
+def parse_diff_stat(rows):
+    sample = [r.text for r in rows if r.text.strip()]
+    summary = re.compile(r'^\s*\d+ files? changed(?:, \d+ insertions?\(\+\))?(?:, \d+ deletions?\(-\))?\s*$')
+    if not sample or not summary.match(sample[-1]):
+        return None
+    result = []
+    for line in sample[:-1]:
+        m = re.fullmatch(r'\s*(.*?)\s+\|\s+(\d+\s*[+-]*|Bin\s+\d+\s+->\s+\d+\s+bytes)\s*',line)
+        if not m:
+            return None
+        result.append(Row('stat-file',m[1],label=m[2]))
+    return ('stat',result+[Row('group',sample[-1].strip())]) if result else None
+
+
 def parse_log(data):
     lines = input_text(data).splitlines()
     one_line = re.compile(r'^([*| /\\_.-]*)([0-9a-f]{4,64}) (.*)$')
@@ -284,7 +333,10 @@ def parse_log(data):
         rows = []
         for line in lines:
             m = one_line.match(line)
-            rows.append(Row('commit',m[3],label=m[2],group=m[1]) if m else Row('text',line))
+            if m:
+                subject,refs=split_refs(m[3])
+                rows.append(Row('commit',subject,label=m[2],group=m[1],refs=refs))
+            else:rows.append(Row('text',line))
         return 'log',rows
     rows = []
     i = 0
@@ -307,9 +359,9 @@ def parse_log(data):
                 connectors.append(Row("text",line))
             i += 1
         decoration = (match[3] or "").strip()
-        label = " ".join(x for x in (decoration,subject or "(no commit message)") if x)
-        rows.append(Row("commit",label,label=match[2][:8],group=match[1],path=None,
-                        expected=match[2]))
+        label,refs=split_refs(f'{decoration} {subject}'.strip()) if decoration else (subject,())
+        rows.append(Row("commit",label or "(no commit message)",label=match[2][:8],group=match[1],
+                        expected=match[2],refs=refs))
         rows.extend(connectors)
     return "log",rows
 
@@ -338,7 +390,7 @@ def parse_status(data):
         if not line:
             continue
         if line.startswith(b'## '):
-            rows.append(Row('text',input_text(line)))
+            rows.append(Row('branch',status_branch(input_text(line))))
             continue
         if len(line)<4 or line[2:3]!=b' ' or any(c not in b' MTADRCU?!' for c in line[:2]):
             rows.append(Row('text',input_text(line)))
@@ -371,16 +423,20 @@ def parse_status(data):
 
 def commit_detail_lines(data):
     """Fixed-field local git show response, keeping any subject punctuation."""
-    fields=data.rstrip(b"\r\n").split(b"\0",4)
+    fields=data.rstrip(b"\r\n").split(b"\0",6)
     if len(fields)==4: # Compatibility with machine input from earlier previews.
         return [label + ": " + input_text(value).replace("\n"," ")
                 for label,value in zip(("Commit","Author","Date","Subject"),fields)]
-    if len(fields)!=5:
+    if len(fields) not in (5,7):
         return []
     commit,author,committer,date=[input_text(x).replace("\n"," ") for x in fields[:4]]
-    message=input_text(fields[4]).splitlines()
+    authored,parents=(input_text(fields[4]), input_text(fields[5]).split()) if len(fields)==7 else (date,[])
+    message=input_text(fields[-1]).splitlines()
     out=[f"Commit: {commit}",f"Author: {author}"+(f"  ·  Committer: {committer}" if committer!=author else ""),
-         f"Date: {date}", "Subject: "+(message[0] if message else "(no commit message)")]
+         f"Date: {date}"]
+    if authored!=date:out.append(f"Authored: {authored}")
+    if len(parents)>1:out.extend(f"Parent {i}: {p}" for i,p in enumerate(parents,1))
+    out.append("Subject: "+(message[0] if message else "(no commit message)"))
     out.extend(message[1:])
     return out
 
@@ -416,7 +472,9 @@ def parse_pr(data):
     state = "DRAFT" if p.get("isDraft") else clean(p.get("state") or "OPEN")
     review = clean(p.get("reviewDecision") or "AWAITING REVIEW").replace("_", " ")
     title = f"#{p['number']}  {clean(p.get('title', ''))}"
-    rows = [Row("pr-title", title, label=state),
+    url=p.get("url")
+    target=(url if isinstance(url,str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/"+str(p["number"]),url) else None)
+    rows = [Row("pr-title", title, label=state, expected=target),
             Row("pr-field", f"{clean(p.get('headRefName', ''))} → {clean(p.get('baseRefName', ''))}", label="Branches"),
             Row("pr-field", profile(p.get("author")), label="Author"),
             Row("pr-review", review, label="Review"),
@@ -424,6 +482,21 @@ def parse_pr(data):
     for field, sign, label in (("additions", "+", "Added"), ("deletions", "−", "Removed")):
         if type(p.get(field)) is int:
             rows.append(Row("pr-field", sign + str(p[field]), label=label))
+    checks = p.get("statusCheckRollup")
+    if isinstance(checks, list) and checks:
+        buckets = {}
+        for check in checks[:1000]:
+            if not isinstance(check, dict):continue
+            state = clean(check.get("conclusion") or check.get("state") or check.get("status") or "").upper()
+            label = ("PASSED" if state=="SUCCESS" else "FAILED" if state in ("FAILURE","ERROR","TIMED_OUT","STARTUP_FAILURE","ACTION_REQUIRED")
+                     else "SKIPPED" if state in ("SKIPPED","NEUTRAL") else "CANCELLED" if state in ("CANCELLED","STALE")
+                     else "PENDING" if state in ("PENDING","QUEUED","IN_PROGRESS","REQUESTED","WAITING","EXPECTED") else "UNKNOWN")
+            buckets.setdefault(label,[]).append(clean(check.get("name") or check.get("context") or "Unnamed check"))
+        if buckets:
+            rows.append(Row("group", "Checks"))
+            for key in ("FAILED","PENDING","CANCELLED","PASSED","SKIPPED","UNKNOWN"):
+                if key in buckets:
+                    rows.append(Row("pr-check",f"{len(buckets[key])}  ·  "+", ".join(buckets[key][:4]),label=key))
     body = p.get("body")
     if isinstance(body, str) and body.strip():
         rows.append(Row("group", "Description"))
@@ -465,7 +538,9 @@ def human_status(data):
             if group in ("Untracked","Ignored") and text:
                 rows.append(Row("status",text,header_path(text),label="??" if group=="Untracked" else "!!",group=group))
                 continue
-        if line and not (group and line.startswith("  (")):rows.append(Row("text",line))
+        if line.startswith(("On branch ","HEAD detached ","HEAD (no branch)")):
+            rows.append(Row("branch",line))
+        elif line and not (group and line.startswith("  (")):rows.append(Row("text",line))
     return "status", rows
 
 
@@ -476,6 +551,8 @@ def auto_format(data):
     sample=[row.text for row in raw[:256] if row.text]
     if not sample:return mode,raw
     first=sample[0]
+    stat=parse_diff_stat(raw)
+    if stat:return stat
     if re.match(r'^([*| /\\_.-]*)commit [0-9a-f]{7,64}(?: |$)',first):
         # A merge-only show may not have a unified patch.
         return parse_log(data)

@@ -1,0 +1,127 @@
+--- a/src/render/engine.rs
++++ b/src/render/engine.rs
+@@ -921,6 +921,13 @@
+         if ls >= le {
+             continue;
+         }
++        #[cfg(target_os = "macos")]
++        if s.chars().any(|c| matches!(unicode_bidi::bidi_class(c), unicode_bidi::BidiClass::R | unicode_bidi::BidiClass::AL)) {
++            for (left, right) in st.fonts.bidi_range(*f, s, ls, le) {
++                out.push((item.x + left, item.y, right - left, item.h, item.clip));
++            }
++            continue;
++        }
+         let x0 = st.fonts.char_x(*f, s, ls);
+         let x1 = st.fonts.char_x(*f, s, le);
+         let (x, w) = (item.x + x0.min(x1), (x1 - x0).abs());
+@@ -1040,3 +1047,40 @@
+     }
+     out
+ }
++
++#[cfg(all(test, target_os = "macos"))]
++mod bidi_search_tests {
++    use super::*;
++
++    #[test]
++    fn rtl_search_highlight_excludes_adjacent_punctuation() {
++        let text = "سلام از دنیای ترمینال؛ کنار Python و Git.\n\nSearch for «دنیای ترمینال» then press Enter.\n\nNormal terminal, plain text.";
++        let mut baseline: Option<[f64; 2]> = None;
++        for scale in [1.0, 2.0] {
++            let engine = Engine::new(1100.0, scale, false);
++            let theme = crate::theme::builtin("github-light").unwrap();
++            engine.load(text, Path::new("."), false, theme, Default::default());
++            let matches = engine.search("ترمینال", None);
++            assert_eq!(matches.len(), 2);
++            let (start, end, word) = engine.current_search_source().unwrap();
++            assert_eq!((start, end, word.as_str()), (1, 1, "ترمینال"));
++            let mark = matches[0][0];
++            assert!(mark[2] > 22.0, "the markup must cover the word, not a punctuation glyph: {matches:?}");
++            let widths = [matches[0].iter().map(|r| r[2]).sum::<f64>(), matches[1].iter().map(|r| r[2]).sum::<f64>()];
++            assert!(widths.iter().all(|w| *w > 30.0), "{matches:?}");
++            if let Some(baseline) = baseline {
++                assert!(baseline.into_iter().zip(widths).all(|(a,b)| (a-b).abs() < 2.0), "Retina changed highlight widths: {baseline:?} vs {widths:?}");
++            } else {
++                baseline = Some(widths);
++            }
++            let semicolon = engine.search("؛", None)[0][0];
++            assert!((mark[1] - semicolon[1]).abs() < 1.0);
++            assert!(semicolon[0] + semicolon[2] <= mark[0] + 1.0, "punctuation is not inside the word highlight: {semicolon:?}, {mark:?}");
++            let inner = engine.search("مین", None);
++            assert!(inner[0].iter().map(|r| r[2]).sum::<f64>() < mark[2], "partial word: {inner:?}");
++            let latin = engine.search("terminal", None);
++            assert_eq!(latin.len(), 1);
++            assert!(latin[0][0][2] > 22.0);
++        }
++    }
++}
+--- a/src/render/text/coretext.rs
++++ b/src/render/text/coretext.rs
+@@ -118,6 +118,58 @@
+         self.line(k, s).line.get_string_offset_for_string_index(u16idx as isize) as f32
+     }
+ 
++    /// Visual spans of a logical character range in a shaped bidirectional
++    /// string. A caret offset can pick the wrong side of a direction change.
++    pub fn bidi_range(&mut self, k: FontKey, s: &str, a: usize, b: usize) -> Vec<(f32, f32)> {
++        let start = s.chars().take(a).map(char::len_utf16).sum::<usize>() as isize;
++        let end = start + s.chars().skip(a).take(b.saturating_sub(a)).map(char::len_utf16).sum::<usize>() as isize;
++        let line = self.line(k, s);
++        let mut spans = Vec::new();
++        for run in line.line.glyph_runs().iter() {
++            let r = run.as_concrete_TypeRef();
++            // The font run belongs to the retained CTLine. CoreText writes one
++            // advance per glyph for the requested range.
++            let range = unsafe { CTRunGetStringRange(r) };
++            if range.location >= end || range.location + range.length <= start {
++                continue;
++            }
++            let indices = run.string_indices();
++            let positions = run.positions();
++            let count = indices.len().min(positions.len());
++            if count == 0 { continue; }
++            let mut advances = vec![core_graphics::geometry::CGSize::new(0.0, 0.0); count];
++            unsafe { CTRunGetAdvances(r, CFRange::init(0, count as isize), advances.as_mut_ptr()) };
++            // On Retina, fallback runs can provide unscaled positions
++            // under a non-identity run matrix, but advances are already in
++            // the line's coordinate space.
++            let matrix = unsafe { CTRunGetTextMatrix(r) };
++            let mut boundaries = indices[..count].to_vec();
++            boundaries.sort_unstable();
++            boundaries.dedup();
++            for ((&lo, pos), advance) in indices.iter().zip(positions.iter()).zip(advances) {
++                let hi = boundaries.get(boundaries.partition_point(|&offset| offset <= lo)).copied()
++                    .unwrap_or(range.location + range.length);
++                if lo < end && start < hi {
++                    let origin = matrix.a * pos.x + matrix.c * pos.y + matrix.tx;
++                    let x = origin as f32;
++                    let edge = (origin + advance.width) as f32;
++                    let (l, r) = (x.min(edge).clamp(0.0, line.width), x.max(edge).clamp(0.0, line.width));
++                    if r > l { spans.push((l, r)); }
++                }
++            }
++        }
++        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
++        let mut merged: Vec<(f32, f32)> = Vec::new();
++        for (left, right) in spans {
++            if let Some(last) = merged.last_mut() && left <= last.1 + 0.01 {
++                last.1 = last.1.max(right);
++            } else {
++                merged.push((left, right));
++            }
++        }
++        merged
++    }
++
+     pub fn draw(&mut self, c: &mut Canvas, k: FontKey, s: &str, x: f32, y: f32) {
+         let l = self.line(k, s);
+         let ctx = &c.ctx;
+@@ -235,6 +287,8 @@
+     static kCTRunDelegateAttributeName: core_foundation::string::CFStringRef;
+     fn CTRunDelegateCreate(callbacks: *const DelegateCallbacks, refcon: *mut std::ffi::c_void) -> core_foundation::base::CFTypeRef;
+     fn CTRunGetStringRange(run: core_text::run::CTRunRef) -> CFRange;
++    fn CTRunGetTextMatrix(run: core_text::run::CTRunRef) -> CGAffineTransform;
++    fn CTRunGetAdvances(run: core_text::run::CTRunRef, range: CFRange, buffer: *mut core_graphics::geometry::CGSize);
+     fn CTFontGetMatrix(font: core_text::font::CTFontRef) -> CGAffineTransform;
+     fn CFLocaleCopyPreferredLanguages() -> core_foundation::array::CFArrayRef;
+     fn CTFontCreateForString(font: core_text::font::CTFontRef, s: core_foundation::string::CFStringRef, range: CFRange) -> core_text::font::CTFontRef;

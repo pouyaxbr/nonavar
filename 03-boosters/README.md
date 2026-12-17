@@ -13,12 +13,11 @@
 | [ripgrep](03-ripgrep/README.md) | جست‌وجو داخل فایل‌ها |
 | [bat](04-bat/README.md) | خواندن کد با رنگ |
 | [atuin](05-atuin/README.md) | جست‌وجو در دستورهای قبلی |
-| [delta](06-delta/README.md) | تغییرات Git رو راحت‌تر ببین |
-| [tldr](07-tldr/README.md) | یه مثال کوتاه به جای راهنمای بلند |
+| [tldr](06-tldr/README.md) | یه مثال کوتاه به جای راهنمای بلند |
 
 ## 🧰 نصب کل ایستگاه <kbd>بوسترها</kbd>
 
-این دستور ابزارهای پرش بین پوشه‌ها، جست‌وجو، خواندن فایل‌ها و دیدن تغییرات Git رو آماده می‌کنه. این باکس رو کپی کن و توی ترمینال بزن.
+این دستور ابزارهای پرش بین پوشه‌ها، جست‌وجو، خواندن فایل‌ها و دسترسی سریع به دستورهای قبلی و مثال‌های کوتاه رو آماده می‌کنه. این باکس رو کپی کن و توی ترمینال بزن.
 
 ```bash
 installer=$(/usr/bin/curl -fsSL https://github.com/pouyaxbr/nonavar/releases/download/v1.1.0/nonavar-bootstrap.sh) && /bin/bash -c "$installer" -- boosters

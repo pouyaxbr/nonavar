@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uses a pinned GitHub release. Nothing overwrites an existing user launcher.
+# Install a pinned release, or refresh a recognized NoNavar package in place.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 fail() { printf 'Khat: %s\n' "$*" >&2; exit 1; }
@@ -9,7 +9,6 @@ case "$(uname -s)/$(uname -m)" in
   *) fail 'No package for this operating system and architecture.' ;;
 esac
 export PATH="$PATH:$HOME/.local/bin"
-if "$here/check.sh" 2>/dev/null; then exit 0; fi
 if ! row=$(LC_ALL=C awk -v platform="$platform" '
   NF && $1 !~ /^#/ {
     if (NF != 4 || ($1 != "darwin-arm64" && $1 != "linux-x86_64") || seen[$1]++) exit 2
@@ -37,12 +36,44 @@ base="$HOME/.local/opt/nonavar-khat"
 prefix="$base/$package"
 launcher="$local_bin/khat"
 [[ ! -L "$base" && ! -L "$local_bin" && ! -L "$prefix" ]] || fail "Install destination is a symlink."
-[[ ! -e "$launcher" && ! -L "$launcher" ]] || fail "Existing launcher was left unchanged: $launcher"
-if [[ ! -e "$prefix" ]]; then
-  mkdir -p -- "$base"
+launcher_text() { printf '#!/bin/sh\nexec "$HOME/.local/opt/nonavar-khat/%s/bin/khat" "$@"\n' "$package"; }
+managed=0
+if [[ -f "$launcher" && ! -L "$launcher" ]] && cmp -s "$launcher" <(launcher_text); then
+  managed=1
+elif "$here/check.sh" 2>/dev/null; then
+  exit 0
+elif [[ -e "$launcher" || -L "$launcher" ]]; then
+  fail "Existing launcher was left unchanged: $launcher"
+fi
+mkdir -p -- "$base"
+lock="$base/.install.lock"
+mkdir -- "$lock" 2>/dev/null || fail "An installation is already in progress."
+work= backup=
+cleanup() {
+  if [[ -n "$backup" && -d "$backup/$package" && ! -e "$prefix" && ! -L "$prefix" ]]; then
+    mv -- "$backup/$package" "$prefix"
+  fi
+  if [[ -n "$work" ]]; then rm -rf -- "$work"; fi
+  rmdir -- "$lock"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+existing=
+if [[ -e "$prefix" || -L "$prefix" ]]; then
+  [[ -d "$prefix" && ! -L "$prefix" && -f "$prefix/.release-sha256" && ! -L "$prefix/.release-sha256" ]] ||
+    fail "Existing install was left unchanged: $prefix"
+  existing=$(cat "$prefix/.release-sha256")
+  if [[ "$existing" != "$digest" ]]; then
+    case "$platform/$khat_version/$existing" in
+      darwin-arm64/2.0.0/2872029868eb45401119d7ce2219b3f1469be8304d06348deed5515872b8d437|linux-x86_64/2.0.0/2cbb692c66f484759b06bc1043d24456e5555c8b47f056a36d996b33701e7e20) ;;
+      *) fail "Existing install was left unchanged: $prefix" ;;
+    esac
+  fi
+fi
+if [[ "$existing" != "$digest" ]]; then
   work=$(mktemp -d "$base/.download.XXXXXXXX")
-  trap 'rm -rf -- "$work"' EXIT
-  /usr/bin/curl -fSL --retry 2 -o "$work/$asset" "https://github.com/pouyaxbr/nonavar/releases/download/$tag/$asset"
+  /usr/bin/curl -q -fSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/$asset" "https://github.com/pouyaxbr/nonavar/releases/download/$tag/$asset"
   if [[ "$platform" == linux-x86_64 ]]; then
     actual=$(sha256sum "$work/$asset" | awk '{print $1}')
   else
@@ -55,12 +86,21 @@ if [[ ! -e "$prefix" ]]; then
   [[ -x "$work/khat/bin/khat" && -d "$work/khat/THIRD_PARTY" ]] || fail "Incomplete Khat package."
   [[ "$("$work/khat/bin/khat" --version)" == "KHAT $khat_version" ]] || fail "Unexpected Khat release version."
   printf '%s\n' "$digest" > "$work/khat/.release-sha256"
+  if [[ -n "$existing" ]]; then
+    [[ -d "$prefix" && ! -L "$prefix" && ! -L "$prefix/.release-sha256" &&
+       "$(cat "$prefix/.release-sha256")" == "$existing" ]] || fail "Install destination changed; try again."
+    backup=$(mktemp -d "$base/.previous-$package.XXXXXXXX")
+    mv -- "$prefix" "$backup/$package"
+  fi
   [[ ! -e "$prefix" && ! -L "$prefix" ]] || fail "Install destination changed; try again."
-  mv "$work/khat" "$prefix"
-else
-  [[ -f "$prefix/.release-sha256" && "$(cat "$prefix/.release-sha256")" == "$digest" ]] || fail "Existing install was left unchanged: $prefix"
+  mv -- "$work/khat" "$prefix"
 fi
 mkdir -p -- "$local_bin"
-(umask 022; set -o noclobber; printf '#!/bin/sh\nexec "$HOME/.local/opt/nonavar-khat/%s/bin/khat" "$@"\n' "$package" > "$launcher")
-chmod +x "$launcher"
+if [[ "$managed" -eq 1 ]]; then
+  [[ -f "$launcher" && ! -L "$launcher" ]] && cmp -s "$launcher" <(launcher_text) ||
+    fail "Existing launcher was left unchanged: $launcher"
+else
+  (umask 022; set -o noclobber; launcher_text > "$launcher")
+  chmod +x "$launcher"
+fi
 "$launcher" --version

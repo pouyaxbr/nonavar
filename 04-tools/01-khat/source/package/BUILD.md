@@ -8,6 +8,9 @@ Check out [mddog 1.15.1](https://github.com/qu8n/mddog/tree/09d04b55628b857e7b4c
 ```sh
 git apply "$NOTICES/renderer/mddog-1.0.1-keys.patch"
 git apply "$NOTICES/renderer/release-compact-renderer.patch"
+git apply "$NOTICES/renderer/nama-engine.patch"
+git apply "$NOTICES/renderer/nama-view.patch"
+git apply "$NOTICES/renderer/nama-rtl-highlight.patch"
 cargo build --release --locked --target aarch64-apple-darwin --bin mdd
 ```
 
@@ -19,10 +22,13 @@ Set `NOTICES` to an absolute path to the archive's `THIRD_PARTY` directory. Star
 
 ```sh
 git apply "$NOTICES/editor/build-source/micro-v2.0.15.patch"
+git apply "$NOTICES/editor/build-source/khan-start-selection.patch"
+git apply "$NOTICES/editor/build-source/khat-negar-chrome.patch"
 go mod download github.com/micro-editor/tcell/v2@v2.0.13
 cp -R "$(go env GOMODCACHE)/github.com/micro-editor/tcell/v2@v2.0.13" ./khat-tcell
 chmod -R u+w ./khat-tcell
 git apply --directory=khat-tcell "$NOTICES/editor/build-source/tcell-v2.0.13.patch"
+git apply "$NOTICES/editor/build-source/khat-negar-logo.patch"
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o micro-rtl-bin ./cmd/micro
 go version -m ./micro-rtl-bin
 ```
@@ -43,3 +49,17 @@ go version -m ./micro-rtl-bin
 In your own archive copy, replace `editor/micro-rtl-bin` with that build. The package launcher does not enforce a binary hash after installation. No repository write, private tool or special release signature is necessary to rebuild the editor. Our engineering test added a visible marker in the library, confirmed the replacement route in the isolated Darwin binary and ran an equivalent Linux probe to print the marker; that probe is not part of this archive and is not a Linux release.
 
 The archived textprocessing and gopher-luar module source hashes are in `editor/corresponding-source/VERIFIED.json`; these match module hashes embedded in the shipped editor. The module-root and FriBidi subdirectory license texts are both included. These instructions document a working rebuild mechanism, not a legal opinion about distribution.
+
+
+## Khat Gard trash
+
+macOS builds use a native Foundation helper. Build the bundled source and put
+the executable under `libexec/khat-gard-trash` in the clean runtime:
+
+```sh
+swiftc -O "$NOTICES/editor/build-source/khat-gard-trash.swift" -o libexec/khat-gard-trash
+```
+
+On Debian, Gard uses `gio trash` when available (provided by
+`libglib2.0-bin`). If unavailable, Khat reports that safely instead of
+permanently removing the file.

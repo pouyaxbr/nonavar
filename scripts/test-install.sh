@@ -45,14 +45,17 @@ diff -u <(tail -n +2 "$tmp/fonts-plan") <(tail -n +2 "$tmp/fonts-alias-plan")
 grep -q 'cask "font-maple-mono-nf"' "$tmp/fonts-plan"
 test ! -e "$XDG_CONFIG_HOME" && test ! -e "$NONAVAR_TEST_LOG"
 
-"$repo/03-boosters/install" setup delta > "$tmp/delta"
-grep -q 'brew "git-delta"' "$NONAVAR_TEST_LOG"
+"$repo/03-boosters/install" setup tldr > "$tmp/tldr"
+grep -q 'brew "tlrc"' "$NONAVAR_TEST_LOG"
+if grep -q '^brew "git-delta"$' "$NONAVAR_TEST_LOG"; then exit 1; fi
+if "$repo/03-boosters/install" plan delta >/dev/null 2>&1; then exit 1; fi
 ! grep -q 'brew "atuin"' "$NONAVAR_TEST_LOG"
 test ! -e "$XDG_CONFIG_HOME"
 : > "$NONAVAR_TEST_LOG"
 "$repo/scripts/install.sh" setup all > "$tmp/all"
 diff -u <(grep '\.Brewfile$' "$NONAVAR_TEST_LOG") <(printf '%s\n' base-02-fonts-and-icons.Brewfile base-03-zsh.Brewfile base-04-starship.Brewfile base-05-ghostty.Brewfile dev.Brewfile boosters.Brewfile)
 ! grep -q 'docker-desktop' "$NONAVAR_TEST_LOG"
+if grep -q '^brew "git-delta"$' "$NONAVAR_TEST_LOG"; then exit 1; fi
 grep -q '\[04-tools\]' "$tmp/all"
 test -e "$XDG_CONFIG_HOME/nonavar/load.zsh"
 test -e "$XDG_CONFIG_HOME/nonavar/ghostty.config"

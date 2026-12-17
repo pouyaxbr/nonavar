@@ -1,6 +1,6 @@
 --- a/cmd/micro/micro.go
 +++ b/cmd/micro/micro.go
-@@ -428,6 +428,26 @@
+@@ -428,6 +428,40 @@
  		runtime.Goexit()
  	}
  
@@ -12,17 +12,31 @@
 +		expected, ok := os.LookupEnv("KHAT_KHAN_EXPECT")
 +		c := b[0].GetActiveCursor()
 +		if ok && err == nil && line > 0 && c.Y == line-1 && string(b[0].LineBytes(c.Y)) == expected {
-+			c.Start()
-+			start := c.Loc
-+			c.End()
-+			c.SetSelectionStart(start)
-+			c.SetSelectionEnd(c.Loc)
-+			c.OrigSelection = c.CurSelection
-+			c.GotoLoc(start)
++			runes := []rune(expected)
++			start, end := buffer.Loc{X: 0, Y: c.Y}, buffer.Loc{X: util.CharacterCount([]byte(expected)), Y: c.Y}
++			valid := true
++			if span, present := os.LookupEnv("KHAT_SELECT_RANGE"); present {
++				sep := -1; for i, ch := range span { if ch == ':' { sep = i; break } }
++				valid = false
++				if sep > 0 {
++					left, e1 := strconv.Atoi(span[:sep])
++					right, e2 := strconv.Atoi(span[sep+1:])
++					if e1 == nil && e2 == nil && 0 <= left && left < right && right <= len(runes) {
++						start.X, end.X, valid = util.CharacterCount([]byte(string(runes[:left]))), util.CharacterCount([]byte(string(runes[:right]))), true
++					}
++				}
++			}
++			if valid {
++				c.SetSelectionStart(start)
++				c.SetSelectionEnd(end)
++				c.OrigSelection = c.CurSelection
++				c.GotoLoc(start)
++			}
 +		}
 +	}
 +	_ = os.Unsetenv("KHAT_KHAN_LINE")
 +	_ = os.Unsetenv("KHAT_KHAN_EXPECT")
++	_ = os.Unsetenv("KHAT_SELECT_RANGE")
 +
  	action.InitTabs(b)
  

@@ -3,6 +3,7 @@
 import base64, codecs, json, os, re, select, shutil, signal, stat, subprocess, sys, tempfile, termios, time, tty, unicodedata as ud
 import csv, io, shlex, struct
 import khat_settings
+import khat_gard_files as gard_files
 from khat_local import SVG_LIMIT,sanitized_svg,translated_csi,reader_shortcut
 from itertools import islice
 from pathlib import Path
@@ -36,7 +37,7 @@ STATIC_FORMATS=STATIC_IMAGES|{".pdf"}
 HTML={".html",".htm"}
 TABULAR={".csv",".tsv"}
 
-GITHUB="https://github.com/pouyaxbr"
+GITHUB="https://github.com/pouyaxbr/nonavar/tree/main/04-tools/01-khat"
 HOME_ACTIONS=(
  ("۱","خط گرد","مرور و پیش‌نمایش فایل‌ها","main"),
  ("۲","خط نگار","ویرایش مستقیم متن","main"),
@@ -44,6 +45,18 @@ HOME_ACTIONS=(
  ("s","تنظیمات","انتخاب رفتار پیش‌فرض خط","settings"),
  ("q","خروج","بازگشت به خط فرمان","quit"),
 )
+HOME_ACTIONS_EN=(
+ ("1","Khat Gard","Browse and preview files","main"),
+ ("2","Khat Negar","Edit text files","main"),
+ ("?","Help","Explore tools and shortcuts","help"),
+ ("s","Settings","Choose how Khat behaves","settings"),
+ ("q","Quit","Return to the command line","quit"),
+)
+HOME_LANG_KEY=khat_settings.HOME_LANG_KEY
+home_language=khat_settings.home_language
+save_home_language=khat_settings.save_home_language
+setting_keys=khat_settings.preference_keys
+
 VERSION=os.environ.get("KHAT_VERSION","2.0.0")
 MENU_KEY=b"\x1c"; MENU_LABEL="Ctrl+\\"
 RETURN_MENU=os.environ.get("KHAT_MENU_ACTIVE")=="1"
@@ -355,17 +368,84 @@ def normalized_key(key):
  if m[2]==b"3":return b""
  return {b"13":b"\r",b"27":b"\x1b",b"127":b"\x7f",b"57414":b"\r",b"57417":b"\x1b[D",b"57418":b"\x1b[C",b"57419":b"\x1b[A",b"57420":b"\x1b[B",b"57423":b"\x1b[H",b"57424":b"\x1b[F"}[m[1]]
 
+def gard_status_rank(code,slot):
+ # Conflicts > removals > unstaged edits > staged edits > untracked.
+ if code=="!":return 5
+ if code=="D":return 4
+ if not code:return 0
+ if code=="U":return 1
+ return 3 if slot else 2
+
+def gard_status_color(code,slot):
+ light=BAR.startswith("48;2;204")
+ if code in ("D","!"):return "38;2;151;23;53" if light else "38;2;243;139;168"
+ if code=="U":return MUTED
+ if slot:return "38;2;122;77;0" if light else "38;2;249;226;175"
+ return "38;2;15;99;82" if light else MINT
+
+def gard_git_marks(path,descendants=None,renamed=None,worktree=None):
+ """Read Git porcelain with NUL separators; never split filenames on spaces."""
+ try:
+  cwd=path.resolve()
+  opts=dict(cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+            timeout=.6,check=True)
+  git=["git","--no-optional-locks"]
+  root=Path(os.fsdecode(subprocess.run(git+["rev-parse","--show-toplevel"],**opts).stdout.removesuffix(b"\n")))
+  scope=cwd.relative_to(root)
+  if worktree is not None:worktree.append(root)
+  opts["cwd"]=root
+  data=subprocess.run(git+["--literal-pathspecs","status","--porcelain=v1","-z",
+    "--untracked-files=normal","--renames","--",str(scope)],**opts).stdout
+ except (OSError,ValueError,subprocess.SubprocessError):return {}
+ marks={}
+ conflicts={b"DD",b"AU",b"UD",b"UA",b"DU",b"AA",b"UU"}
+ parts=iter(data.split(b"\0"))
+ for record in parts:
+  if len(record)<4 or record[2:3]!=b" ":continue
+  xy=record[:2]
+  prior=next(parts,b"") if b"R" in xy or b"C" in xy else b""
+  if xy==b"??":pair=("", "U")
+  elif xy in conflicts:pair=("!", "")
+  else:pair=tuple(chr(x) if x in b"MTADRC" else "" for x in xy)
+  try:
+   relative=Path(os.fsdecode(record[3:])).relative_to(scope)
+  except ValueError:continue
+  if not relative.parts:continue
+  if len(relative.parts)==1 and not record.endswith(b"/"):
+   marks[relative.name]=pair
+   if renamed is not None and prior:
+    before=Path(os.fsdecode(prior))
+    if not before.is_absolute() and ".." not in before.parts:
+     renamed[relative.name]=before
+  elif descendants is not None:
+   name=relative.parts[0]
+   best=max(((code,slot) for slot,code in enumerate(pair)),
+            key=lambda entry:gard_status_rank(*entry))
+   if gard_status_rank(*best)>gard_status_rank(*descendants.get(name,("",0))):
+    descendants[name]=best
+ return marks
+
 class UI:
  def __init__(self,mode,path):
   self.mode=mode;self.can_land=mode=="landing";self.path=path
   self.items=[];self.index=0;self.offset=0;self.option=0;self.help=False;self.notice=""
   self.closed=False;self.buf=b"";self.want=None;self.opened=None
+  self.gard_marks={};self.gard_descendants={};self.gard_in_git=False
+  self.want_reader=None
+  self.gard_dialog=None
+  self.gard_choice=0
+  self.gard_name=""
+  self.gard_replace=False
+  self.gard_source=None
+  self.gard_origin=None
+  self.gard_error=""
   self.logo=None;self.header_logo=None;self.header_painted=False;self.preview=None;self.preview_key=None;self.pending=None;self.rendered=None;self.proc=None
   self.old_size=None;self.dirty=True;self.painted_img=None;self.force=True; self.text_cache=None
   self.last_click=None;self.text_path=None;self.text_lines=[];self.scroll=0
   self.renders=OrderedDict();self.render_bytes=0;self.enabled=[];self.credit_hit=None
   self.menu_hit=None;self.menu_return=None;self.settings_hit=None
   self.settings_index=0;self.settings_scroll=0;self.settings_toggles={};self.settings_rows={};self.home_help_scroll=0;self.home_help_max=0
+  self.home_lang=home_language()
   if mode=="settings":self.read_settings()
   self.syntax=OrderedDict();self.syntax_job=None;self.syntax_key=None
   self.direct=mode=="open";self.text_stamp=None;self.next_text_poll=0;self.dir_cache=None
@@ -386,6 +466,15 @@ class UI:
   try: rows=list_level(new)
   except OSError:
    self.notice="این پوشه باز نشد";self.dirty=True;return
+  self.gard_descendants={}
+  self.gard_renamed={}
+  worktree=[]
+  self.gard_marks=gard_git_marks(new,self.gard_descendants,self.gard_renamed,worktree)
+  self.gard_in_git=bool(worktree)
+  names={name for name,_ in rows}
+  gone=[(name,"-") for name,pair in self.gard_marks.items()
+        if name not in names and "D" in pair]
+  rows.extend(sorted(gone,key=lambda row:row[0].casefold()))
   self.path=new;self.items=rows;self.offset=0;self.index=0;self.notice=""
   self.enabled=list(range(len(rows)));self.last_click=None
   self.cancel()
@@ -412,27 +501,43 @@ class UI:
   self.preview=None;self.preview_key=None;self.rendered=None;self.pending=None;self.text_cache=None
  def read_settings(self):
   self.notice=""
-  try:self.settings_toggles=khat_settings.load()
+  self.settings_pending={}
+  self.settings_stamp=khat_settings.fingerprint()
+  try:self.settings_toggles=khat_settings.active()
   except (OSError,ValueError) as err:
    self.settings_toggles={};self.notice=str(err)
  def open_settings(self):
   self.mode="settings";self.help=False;self.settings_index=0;self.settings_scroll=0
   self.read_settings();self.force=True;self.dirty=True
  def toggle_setting(self):
-  keys=list(khat_settings.OPTIONS)
-  if not self.settings_toggles:return
-  key=keys[self.settings_index]
+  key=setting_keys()[self.settings_index]
+  old=self.home_lang if key==HOME_LANG_KEY else self.settings_toggles.get(key)
+  if old is None:return
+  if key in self.settings_pending:self.settings_pending.pop(key)
+  else:self.settings_pending[key]=("en" if old=="fa" else "fa") if key==HOME_LANG_KEY else ("off" if old=="on" else "on")
+  self.notice="Unsaved changes" if self.settings_pending else ""
+  self.dirty=True
+ def apply_settings(self):
+  if not self.settings_pending:return
   try:
-   states=khat_settings.load()
-   states[key]="off" if states[key]=="on" else "on"
-   khat_settings.save(states);self.settings_toggles=states;self.notice=""
-  except (OSError,ValueError) as err:self.notice=str(err)
+   shell={key:value for key,value in self.settings_pending.items() if key!=HOME_LANG_KEY}
+   if shell:
+    self.settings_toggles=khat_settings.apply_preferences(shell)
+    for key in shell:self.settings_pending.pop(key)
+    self.settings_stamp=khat_settings.fingerprint()
+   if HOME_LANG_KEY in self.settings_pending:
+    value=self.settings_pending[HOME_LANG_KEY]
+    save_home_language(value)
+    self.home_lang=value
+    self.settings_pending.pop(HOME_LANG_KEY)
+   self.notice=khat_settings.saved_notice() if shell else "Home language saved"
+  except (OSError,ValueError) as err:self.notice="Not saved: "+str(err)
   self.dirty=True
  def step(self,delta):
   if self.mode=="reader":
    self.reader_move(delta);return
   if self.mode=="settings":
-   self.settings_index=max(0,min(self.settings_index+delta,len(khat_settings.OPTIONS)-1));self.dirty=True;return
+   self.settings_index=max(0,min(self.settings_index+delta,len(setting_keys())-1));self.dirty=True;return
   if self.mode=="landing":
    self.option=(self.option+delta)%len(HOME_ACTIONS);self.dirty=True;return
   if self.mode=="text":
@@ -581,8 +686,124 @@ class UI:
     self.find_query+=char;self.find_pending=True
   self.dirty=True
 
+ def gard_diff(self):
+  if not self.items:return
+  name,kind=self.items[self.index]
+  staged,working=self.gard_marks.get(name,("",""))
+  if kind=="dir" or name in (".","..") or (self.path/name).is_dir() or not (staged or working) or working=="U":
+   self.notice="No tracked diff on this row";self.dirty=True;return
+  # The selected file is data, never a Git option or a shell expression.
+  args=["git","--no-pager","--literal-pathspecs","diff","--no-ext-diff","--no-textconv","--no-color"]
+  label="Git diff · Worktree"
+  if staged and not working and staged!="!":
+   args.append("--cached");label="Git diff · Staged"
+  paths=[name]
+  before=self.gard_renamed.get(name)
+  if before is not None and not working:
+   try:
+    root=subprocess.run(["git","rev-parse","--show-toplevel"],cwd=self.path,stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,timeout=.6,check=True)
+    source=Path(os.fsdecode(root.stdout.removesuffix(b"\n")))/before
+    paths.insert(0,os.path.relpath(source,self.path))
+   except (OSError,ValueError,subprocess.SubprocessError):pass
+  self.want_reader=(args+["--",*paths],self.path,label,False,True)
+  self.want=[RAW,"khan"]
+
+ def gard_begin(self,action):
+  try:
+   directory=gard_files.action_dir(self.path)
+   self.gard_origin=(directory,gard_files.identity(directory))
+   self.gard_source=None
+   self.gard_name=""
+   self.gard_replace=False
+   if action in ("rename","trash"):
+    name=self.items[self.index][0] if self.items else ""
+    src=directory/gard_files.name_part(name)
+    self.gard_source=(src,gard_files.identity(src))
+    if action=="rename":
+     self.gard_name=src.name;self.gard_replace=True
+   self.gard_dialog=action;self.gard_error="";self.dirty=True
+  except (OSError,ValueError):
+   self.gard_dialog=None
+   self.notice="Choose an existing file or folder (not .git or the parent)." if action in ("rename","trash") else "File actions are unavailable in this folder."
+   self.dirty=True
+
+ def gard_commit(self):
+  action=self.gard_dialog
+  try:
+   directory,identity=self.gard_origin
+   if gard_files.identity(directory)!=identity or gard_files.action_dir(self.path)!=directory:
+    raise ValueError("This folder changed. Reopen the action.")
+   if self.gard_source:
+    src,identity=self.gard_source
+    if gard_files.identity(src)!=identity:
+     raise ValueError("This item changed. Select it again.")
+   if action=="trash":
+    gard_files.trash_item(src)
+    name=None;notice=f"Moved to Trash: {src.name}"
+   elif action=="rename":
+    item=gard_files.rename_item(src,self.gard_name)
+    name=item.name;notice=f"Renamed: {name}"
+   else:
+    item=gard_files.create(directory,self.gard_name,action=="folder")
+    name=item.name;notice=f"Created: {name}"
+   self.gard_dialog=None
+   self.load(self.path,name)
+   self.notice=notice
+   if action=="file":self.want=[RAW,"negar",str(item)]
+  except FileExistsError:
+   self.gard_error="That name already exists; nothing was overwritten."
+  except FileNotFoundError:
+   self.gard_error="The item or folder no longer exists."
+  except ValueError as err:
+   self.gard_error=str(err)
+  except OSError:
+   self.gard_error="This action is not available here. Check permissions."
+  self.dirty=True
+
+ def gard_input(self,raw):
+  k=normalized_key(raw)
+  if not k:return
+  if k in (b"\x1b",b"\x03",b"\x11"):
+   self.gard_dialog=None;self.gard_error="";self.dirty=True;return
+  number=gard_files.digit(k)
+  if number is None:number=gard_files.digit(gard_files.text_key(raw).encode())
+  if self.gard_dialog=="menu":
+   if k in (b"\x1b[A",b"\x1b[B"):
+    self.gard_choice=(self.gard_choice+(1 if k.endswith(b"B") else -1))%4
+   elif number is not None or k in (b"\r",b"\n"):
+    action=("file","folder","rename","trash")[self.gard_choice if number is None else number]
+    self.gard_begin(action)
+  elif self.gard_dialog=="trash":
+   if number==0:self.gard_commit()
+  elif k in (b"\r",b"\n"):
+   self.gard_commit()
+  elif k in (b"\x7f",b"\x08",b"\x15"):
+   if k==b"\x15":self.gard_name=""
+   else:
+    end=len(self.gard_name)-1
+    while end>0 and ud.category(self.gard_name[end]).startswith("M"):end-=1
+    self.gard_name=self.gard_name[:max(0,end)]
+   self.gard_replace=False;self.gard_error=""
+  else:
+   ch=gard_files.text_key(raw)
+   if len(ch)==1 and gard_files.safe_char(ch) and ch!="/":
+    new=("" if self.gard_replace else self.gard_name)+ch
+    if len(os.fsencode(new))<=255:
+     self.gard_name=new;self.gard_replace=False;self.gard_error=""
+  self.dirty=True
+
  def handle(self,k):
   if self.mode=="text" and self.find_open:self.find_key(k);return
+  if self.mode=="browser":
+   if self.gard_dialog:self.gard_input(k);return
+   if not self.help:
+    action=gard_files.key(k,normalized_key(k))
+    if action:
+     if action=="menu":
+      self.gard_dialog="menu";self.gard_choice=0;self.gard_error="";self.dirty=True
+     elif action=="diff":self.gard_diff()
+     return
   if self.mode=="landing":
    # Legacy terminals only send the translated character. Prefer explicit
    # physical Kitty keys when supplied; accept Persian/QWERTY text otherwise.
@@ -605,7 +826,12 @@ class UI:
    self.open_settings();return
   if self.help and self.mode=="landing" and k==b"n":
    self.help=False;self.mode="guide";self.force=True;self.dirty=True;return
-  if self.help and self.mode=="landing":
+  if self.help and (self.mode=="landing" or self.mode=="browser" and self.gard_in_git):
+   m=re.fullmatch(rb"\x1b\[<0;(\d+);(\d+)M",k)
+   if k==MENU_KEY or (m and self.menu_hit and int(m[2])==self.menu_hit[0] and self.menu_hit[1]<=int(m[1])<=self.menu_hit[2]):
+    if self.mode=="landing":self.back()
+    else:self.go_home()
+    return
    move={b"\x1b[A":-1,b"\x1b[B":1,b"\x1b[5~":-max(1,rows-5),b"\x1b[6~":max(1,rows-5),
          b"\x1b[H":-1000,b"\x1b[F":1000}
    mouse=re.fullmatch(rb"\x1b\[<(64|65);\d+;\d+M",k)
@@ -613,7 +839,8 @@ class UI:
    self.home_help_scroll=max(0,min(self.home_help_max,self.home_help_scroll+amount))
    self.dirty=True;return
   if self.help:return
-  if self.mode=="settings" and k==b" ":self.toggle_setting();return
+  if self.mode=="settings" and k==b"\x13":self.apply_settings();return
+  if self.mode=="settings" and k in (b" ",b"\r",b"\n"):self.toggle_setting();return
   if self.mode=="text" and k in (b"/",b"\x06"):
    self.find_open=True;self.find_query="";self.find_origin=self.scroll;self.find_row=None;self.dirty=True;return
   if self.mode=="text" and self.find_query and k in (b"n",b"N"):
@@ -629,10 +856,29 @@ class UI:
    name,key=self.items[self.index]
    if key!="dir":self.external_open(self.path/name)
    return
-  if self.mode=="landing" and k==b"g":self.open_profile();return
+  if self.mode=="landing" and k==b"g":self.open_project();return
   if self.mode=="text" and k in (b"e",b"\x05"):
    if os.environ.get("KHAT_RESUME_EDITOR")=="1":self.closed=True
-   else:self.want=[RAW,"negar",str(self.text_path)]
+   else:
+    self.want=[RAW,"negar",str(self.text_path)]
+    if self.document is None and self.find_row is not None and self.find_query and self.find_row<len(self.text_lines):
+     row=self.text_lines[self.find_row]
+     needle=ud.normalize("NFC",self.find_query).casefold()
+     # Map logical Unicode positions even when casefold expands a character.
+     if len(row)<=8192:
+      bounds={0:0}; units=[]; at=0; last=0
+      for i,ch in enumerate(row):
+       if i and not ud.combining(ch):
+        unit=ud.normalize("NFC",row[last:i]).casefold();units.append(unit)
+        at+=len(unit);bounds[at]=i;last=i
+      unit=ud.normalize("NFC",row[last:]).casefold();units.append(unit);bounds[at+len(unit)]=len(row)
+      base="".join(units); start=base.find(needle)
+      while start>=0 and (start not in bounds or start+len(needle) not in bounds):
+       start=base.find(needle,start+1)
+      if start>=0:
+       line=self.find_row+1; a,b=bounds[start],bounds[start+len(needle)]
+       self.want=[RAW,"negar","--line",f"{line}:{a+1}",str(self.text_path)]
+       self.nama_selection=(str(line),row,f"{a}:{b}")
    return
   if self.mode=="text" and k in (b"o",b"\x0f"):
    self.external_open(self.text_path);return
@@ -668,7 +914,7 @@ class UI:
     self.open_settings();return
    if self.credit_hit:
     yy,x0,x1=self.credit_hit
-    if y==yy and x0<=x<=x1:self.open_profile();return
+    if y==yy and x0<=x<=x1:self.open_project();return
    for i,yy,x0,x1 in self.landing_hits:
     if y==yy and x0<=x<=x1:self.option=i;self.select();return
   elif self.mode=="browser" and x<=self.list_w and 5<=y<rows-1:
@@ -679,7 +925,7 @@ class UI:
    else:
     if i!=self.index:self.index=i;self.cancel()
     self.last_click=(i,time.monotonic());self.dirty=True
- def open_profile(self):
+ def open_project(self):
   opener="/usr/bin/open" if sys.platform=="darwin" else shutil.which("xdg-open")
   if not opener:return
   try:subprocess.Popen([opener,GITHUB],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -835,6 +1081,7 @@ class UI:
   last_group=None
   counts=self.reader_group_counts
   for row in self.reader_rows:
+   if row.kind=="branch":continue
    group=self.reader_row_group.get(id(row),0)
    if self.reader_kind=="diff" and (row.kind=="file" or (row.kind=="meta" and row.text.startswith("Binary files "))):
     self.reader_metadata.setdefault(group,[]).append(row.text)
@@ -855,6 +1102,35 @@ class UI:
   self.index=max(0,min(self.index+delta,len(self.output)-1))
   self.notice="";self.dirty=True
 
+ def related_diff(self):
+  if self.reader_kind=="pr":
+   if self.reader_pr_url:
+    self.want_reader=(["gh","pr","diff",self.reader_pr_url],Path.cwd(),"PR diff",True)
+    self.want=[RAW,"khan"]
+   return
+  if not self.output or self.reader_root is None:return
+  item=self.output[self.index]
+  if self.reader_kind=="status" and item.kind=="status" and item.path and item.group in ("Staged","Unstaged"):
+   args=["diff","--no-ext-diff","--no-textconv","--no-color"]
+   if item.group=="Staged":args.append("--cached")
+   name=Path(item.path)
+   if name.is_absolute() or ".." in name.parts:return
+   paths=[item.path]
+   if item.label and set(item.label)&{"R","C"} and " → " in item.text:
+    before=item.text.rsplit(" → ",1)[0]
+    if not Path(before).is_absolute() and ".." not in Path(before).parts:paths.insert(0,before)
+   args+=["--",*paths]
+  elif self.reader_kind=="log" and item.kind=="commit":
+   commit=item.expected or item.label or ""
+   if not re.fullmatch(r"[a-f0-9]{7,64}",commit):return
+   args=["show","--format=medium","--no-show-signature","--no-ext-diff","--no-textconv","--no-color","--diff-merges=first-parent",commit,"--"]
+  else:
+   self.notice="No tracked diff on this row";self.dirty=True;return
+  # Only fixed local Git actions; the input label is never a command.
+  self.want_reader=(["git","--no-pager","--literal-pathspecs",*args],self.reader_root,
+                    "Git diff" if args[0]=="diff" else "Commit diff",False)
+  self.want=[RAW,"khan"]
+
  def reader_key(self,k):
   if k==MENU_KEY:self.go_home();return
   rows=self.old_size.lines
@@ -866,6 +1142,8 @@ class UI:
    return
   if k in (b"?",b"\x1f",b"\x1bOP",b"\x1b[11~"):self.help=not self.help;self.dirty=True;return
   if self.help:return
+  if k==b"d" and (self.reader_kind in ("status","log") or self.reader_pr_url):
+   self.related_diff();return
   if k in (b"m",b"\x1bOQ",b"\x1b[12~",b"\x1b[1Q",b"\x1b[57365u") and self.reader_kind in ("diff","log"):
    self.reader_layout(not self.reader_details);return
   if self.reader_details and k in (b"[",b"]"):
@@ -898,6 +1176,8 @@ class UI:
   if k==b"\r" and not match and self.reader_kind=="log" and self.output and self.output[self.index].kind=="commit":
    self.reader_layout(not self.reader_details);return
   if k in (b"e",b"\x05",b"\r") and self.output:
+   if self.reader_readonly:
+    self.notice="Read-only diff";self.dirty=True;return
    item=self.output[self.index]
    dest=jump(item,self.reader_root)
    if not dest:
@@ -923,7 +1203,7 @@ class UI:
   if short not in cache:
    try:
     result=subprocess.run(["git","--no-pager","show","-s","--no-show-signature",
-      "--format=%H%x00%an%x00%cn%x00%cI%x00%B","--end-of-options",short+"^{commit}"],
+      "--format=%H%x00%an%x00%cn%x00%cI%x00%aI%x00%P%x00%B","--end-of-options",short+"^{commit}"],
       cwd=self.reader_root,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
       check=True,timeout=.35)
     lines=commit_detail_lines(result.stdout[:32768])
@@ -936,19 +1216,20 @@ class UI:
   c,r=self.old_size.columns,self.old_size.lines
   for y in range(1,r+1):clear(y)
   title={"diff":"Git diff","grep":"Search results","paths":"Files and folders","text":"Command output",
-         "diagnostics":"Build diagnostics","log":"Git history","status":"Git status","pr":"Pull request"}[self.reader_kind]
+         "diagnostics":"Build diagnostics","log":"Git history","status":"Git status","pr":"Pull request","stat":"Diff summary"}[self.reader_kind]
   query,filters=search_fields(self.reader_command) if self.reader_kind=="grep" else ("","")
   trail=((title+"  /  "+query) if query else title) if self.reader_kind=="grep" else (self.reader_command or title)
   band(1,"Khat Khan",visual(trail),menu=True)
   if self.help:
    for y,t in enumerate(("↑ ↓ / Page Up & Down  •  بالا و پایین","← →  •  پیمایش افقی",
       "n / Shift+N  ·  Next / previous file in long diffs","m / F2  ·  Toggle Git details; [ / ] scroll the box",
+      "Status / Log / PR: d  ·  Open the related diff; q returns",
       "Find: Enter / → / e  ·  Open a folder in Khat Gard or edit a file in Khat Negar",
       "e  ·  Edit selected source line in Khat Negar",
       "Esc / ?  ·  Close help"),4):
     if y<r-2:put(y,4,visual(t),MUTED)
    ribbon((("Esc","Back"),("Ctrl+Q","Quit")));return
-  if not self.output:
+  if not self.output and self.reader_kind!="status":
    empty={
     "diff":("No changes","No diff lines were sent to Khat Khan."),
     "status":("No worktree changes","Nothing staged, unstaged, or untracked."),
@@ -958,6 +1239,7 @@ class UI:
     "pr":("No pull request output","Check the command in your terminal."),
     "diagnostics":("No diagnostics to show","The command didn't send any messages here."),
     "text":("No output","Nothing was sent to Khat Khan."),
+    "stat":("No changes","No file counts were sent to Khat Khan."),
    }
    label,hint=empty[self.reader_kind]
    middle=max(4,(r-2)//2)
@@ -1037,7 +1319,7 @@ class UI:
    start=(6 if diff else 5)+cap
   if diff:
    put(start-1,2,f"{'Old':>{column}} {'New':>{column}} │",MUTED)
-   put(start-1,2*column+7,self.notice or "Changes",MUTED)
+   put(start-1,2*column+7,self.notice or ("Read-only diff" if self.reader_readonly else "Changes"),MUTED)
   else:
    mb=self.reader_kind
    tallies=self.reader_stats
@@ -1057,6 +1339,7 @@ class UI:
     info=info or "No worktree changes"
     if self.reader_rebasing:info="Rebase in progress  ·  "+info
    elif mb=="pr":info="Pull request overview"
+   elif mb=="stat":info="Changes by file"
    elif mb=="paths":info=f"{len(self.output)} {'path' if len(self.output)==1 else 'paths'}"
    else:info=f"{len(self.output)} lines"
    fill_to_edge(2,1,PICK)
@@ -1068,7 +1351,10 @@ class UI:
     if start==5:put(4,3,visual(filters),VIOLET)
    elif start==4:
     if self.notice:put(3,3,self.notice,MUTED)
-    elif mb in ("diagnostics","status"):put(3,3,"e  Open source",MUTED)
+    elif mb=="status":
+     branch=next((x.text for x in self.reader_rows if x.kind=="branch"),"")
+     put(3,3,visual(branch or "e  Open source"),MUTED,c-5)
+    elif mb=="diagnostics":put(3,3,"e  Open source",MUTED)
     elif mb=="paths":put(3,3,"Open a folder or edit a file",MUTED)
     elif mb=="log":put(3,3,"m  Commit details",MUTED)
 
@@ -1117,6 +1403,15 @@ class UI:
     if heading=="Removed":fg="38;2;243;139;168" if not light else "38;2;151;23;53"
     put(y,x,visual(item.text),";".join(filter(None,(fg,bg))),c-x)
     continue
+   if item.kind=="stat-file":
+    value=item.label or ""
+    x=max(4,c-cells(value)-2)
+    put(y,3,visual(compact_label(item.text,x-4,"/")),MINT,x-4)
+    put(y,x,value,VIOLET);continue
+   if item.kind=="pr-check":
+    status=item.label or ""
+    hue={"PASSED":MINT,"FAILED":"38;2;243;139;168","PENDING":search_hit}.get(status,MUTED)
+    put(y,3,status,hue+";1");put(y,15,visual(item.text),MUTED,c-15);continue
    if not diff and item.kind in ("match","diagnostic","status","commit"):
     display=item.text
     if item.kind in ("match","diagnostic"):
@@ -1134,17 +1429,27 @@ class UI:
     elif item.kind=="status":
      raw=item.label or "  "
      code=(raw[1] if item.group=="Unstaged" and len(raw)>1 else raw[:1])
-     if item.group in ("Conflict","Untracked","Ignored"):code=raw
-     tint={"Staged":MINT,"Unstaged":"38;2;249;226;175","Untracked":VIOLET,
-           "Conflict":"38;2;243;139;168","Ignored":MUTED}.get(item.group,MUTED)
-     if code in ("D","DD"):tint="38;2;243;139;168"
+     if item.group=="Untracked":code="U"
+     elif item.group in ("Conflict","Ignored"):code=raw
+     red="38;2;151;23;53" if light else "38;2;243;139;168"
+     tint={"Staged":"38;2;15;99;82" if light else MINT,
+           "Unstaged":search_hit,"Untracked":MUTED,
+           "Conflict":red,"Ignored":MUTED}.get(item.group,MUTED)
+     if code in ("D","DD"):tint=red
      put(y,4,code,tint+(";" +bg if bg else "")+";1",2);x=9
+     fg=tint
     else:
      graph=item.group or ""
      put(y,3,graph,VIOLET+(";" +bg if bg else ""))
      x=3+cells(graph)
      put(y,x,item.label or "",search_hit+(";" +bg if bg else "")+";1")
      x+=cells(item.label or "")+2
+     for ref in item.refs:
+      if cells(ref)+x+15>=c:break
+      text="["+ref+"]"
+      hue=MINT if ref.startswith("HEAD") else VIOLET if ref.startswith("tag:") else MUTED
+      put(y,x,visual(text),hue+(";" +bg if bg else "")+";1")
+      x+=cells(text)+1
     width=c-x+1
     if width<1:continue
 
@@ -1190,9 +1495,10 @@ class UI:
     visible=slice_cells(part,max(0,self.horizontal-part_start),max(0,right-max(part_start,self.horizontal)))
     if visible:put(y,x+pos,visible,style,width-pos)
   actions=[("↑ ↓","Scroll")]
-  if self.reader_kind not in ("text","log","paths","pr"):actions.append(("e","Edit"))
+  if self.reader_root is not None and self.reader_kind not in ("text","log","paths","pr","stat"):actions.append(("e","Edit"))
   if self.reader_kind in ("diff","log"):
    actions.append(("m / F2","Hide details" if self.reader_details else "Git details"))
+  if self.reader_kind in ("status","log") or self.reader_pr_url:actions.append(("d","Diff"))
   if self.reader_kind=="paths":actions.append(("Enter / → / e","Open"))
   ribbon(actions+[(MENU_LABEL,"Home"),("? / F1","Help"),("Ctrl+Q","Quit")],status=f"{progress}%")
 
@@ -1299,23 +1605,41 @@ class UI:
    send(f"{CSI}?2026h"+s+f"{CSI}?2026l" if KITTY_KEYS else s);return
   if self.help and self.mode=="landing":
    for y in range(1,r+1):row(y)
-   band(1,"Khat Home",trail="Help")
+   band(1,"Help",menu=True)
    w=min(66,c-4);x=max(2,(c-w)//2+1);entries=[]
    def box(title,items,separators=False):
     entries.append(("head",title,""))
-    for i,(label,text) in enumerate(items):
+    for i,(label,text,*commands) in enumerate(items):
      if i and separators:entries.append(("rule","",""))
      entries.append(("line",label,text))
+     entries.extend(("command",command,"") for command in commands)
     entries.append(("end","",""))
-   box("Home shortcuts",(("↑ / ↓","Select a row"),("Enter","Open the selected row"),
-       ("1 / 2","Files / Editor"),("? / F1","Help"),("s / q","Settings / Quit"),("n","Khat Nama guide")))
-   entries.append(("gap","",""))
-   box("What each view does",(("Khat Gard","Browse files and folders"),("Khat Negar","Edit a file"),
-       ("Khat Nama","Read a file with rich formatting"),("Khat Khan","Read command output easier")),True)
-   entries.extend((("plain","khat --help  ·  Commands and examples",""),("gap","","")))
-   box("RTL Support and Recommended Setup",(("","Khat supports Persian and mixed-direction text."),
-        ("","Ghostty is optional; recommended for image previews."),
-        ("macOS","brew install --cask ghostty")))
+   if self.home_lang=="en":
+    box("Home shortcuts",(("↑ / ↓","Select a row"),("Enter","Open the selected row"),
+        ("1 / 2","Files / Editor"),("? / F1","Help"),("s / q","Settings / Quit"),("n","Khat Nama guide")))
+    entries.append(("gap","",""))
+    box("Commands",(("Khat Gard","Browse files and folders","khat gard [DIR]"),
+        ("Khat Negar","Edit a file","khat negar [FILE]"),
+        ("Khat Nama","Read a file with rich formatting","khat nama FILE"),
+        ("Khat Khan","Read command output","git diff | khat khan"),
+        ("Settings","Change local preferences","khat settings","khat settings --inline")),True)
+    entries.extend((("plain","khat --help  ·  All commands and examples",""),("gap","","")))
+    box("RTL Support and Recommended Setup",(("","Khat supports Persian and mixed-direction text."),
+         ("","Ghostty is optional; recommended for image previews."),
+         ("macOS","brew install --cask ghostty")))
+   else:
+    box("میانبرهای خانه",(("↑ / ↓","انتخاب گزینه"),("Enter","باز کردن گزینهٔ انتخاب‌شده"),
+        ("1 / 2","خط گرد / خط نگار"),("? / F1","راهنما"),("s / q","تنظیمات / خروج"),("n","راهنمای خط نما")))
+    entries.append(("gap","",""))
+    box("دستورها",(("Khat Gard","مرور فایل‌ها و پوشه‌ها","khat gard [DIR]"),
+        ("Khat Negar","ویرایش فایل","khat negar [FILE]"),
+        ("Khat Nama","خواندن فایل با قالب‌بندی غنی","khat nama FILE"),
+        ("Khat Khan","خواندن راحت‌تر خروجی دستور","git diff | khat khan"),
+        ("Settings","تغییر تنظیمات خط","khat settings","khat settings --inline")),True)
+    entries.extend((("plain","برای دستورها و نمونه‌ها: khat --help",""),("gap","","")))
+    box("راست‌به‌چپ و ترمینال پیشنهادی",(("","خط از فارسی و متن دوزبانه پشتیبانی می‌کند."),
+         ("","گوستی برای پیش‌نمایش تصویر پیشنهاد می‌شود."),
+         ("macOS","brew install --cask ghostty")))
    # Width-aware single-column help keeps commands visible in a narrow tab.
    if w<54:
     import textwrap
@@ -1331,17 +1655,20 @@ class UI:
    self.home_help_scroll=min(self.home_help_scroll,self.home_help_max)
    for y,(role,label,value) in enumerate(entries[self.home_help_scroll:self.home_help_scroll+capacity],3):
     if role=="head":
-     title=cut("╭─ "+label+" ",w-1)
+     title=cut("╭─ "+visual(label)+" ",w-1)
      put(y,x,title+"─"*max(0,w-cells(title)-1)+"╮",VIOLET,w)
     elif role=="end":put(y,x,"╰"+"─"*(w-2)+"╯",VIOLET,w)
     elif role=="rule":put(y,x,"│"+"─"*(w-2)+"│",VIOLET+";2",w)
     elif role=="plain":center(y,label,MUTED)
+    elif role=="command":
+     put(y,x,"│"+" "*(w-2)+"│",VIOLET,w)
+     put(y,x+2,"> "+label,MINT,max(1,w-3))
     elif role=="line":
      put(y,x,"│"+" "*(w-2)+"│",VIOLET,w)
      if label:put(y,x+2,label,MINT,13)
      offset=15 if label else 2
-     if value:put(y,x+offset,value,BAR_FG,max(1,w-offset-1))
-   hints=[("Esc / F1","Close help"),("Ctrl+Q",quit_label)]
+     if value:put(y,x+offset,visual(value),BAR_FG,max(1,w-offset-1))
+   hints=[("Esc / F1","Close help"),(MENU_LABEL,"Home"),("Ctrl+Q",quit_label)]
    if self.home_help_max:hints.insert(0,("↑ ↓","Scroll"))
    ribbon(hints,status=f"{self.home_help_scroll*100//self.home_help_max}%" if self.home_help_max else "")
   elif self.help:
@@ -1356,6 +1683,63 @@ class UI:
     (("↑ ↓", "جابه‌جایی بین موارد قابل باز کردن"),("Enter", "باز کردن فایل یا ورود به پوشه"),("Backspace", "بازگشت به پوشهٔ بالایی"),(MENU_LABEL,"باز کردن منوی اصلی"),("Esc", "برگشت به صفحهٔ قبل"))
    )
    if self.mode=="text" and self.document is not None:lines=lines[:1]+(("← →","پیمایش افقی جدول"),)+lines[1:]
+   if self.mode=="browser":lines=lines[:2]+(("a","منوی عملیات فایل"),("d","دیدن دیف فایل انتخاب‌شده"))+lines[2:]
+   if self.mode=="browser" and self.gard_in_git:
+    w=min(64,c-4);x=max(2,(c-w)//2+1)
+    entries=[]
+    def label_box(title,items):
+     entries.append(("head",title,"",""))
+     entries.extend(items)
+     entries.append(("end","","",""))
+    label_box("Khat Gard Help", [("shortcut",k,l,MINT) for k,l in lines])
+    entries.append(("gap","","",""))
+    label_box("Git status guide",[
+      ("pair","S","Staged: in the next commit",BAR_FG),
+      ("pair","W","Worktree: not staged yet",BAR_FG),
+      ("divider","","",""),
+      ("badge","A","Added",gard_status_color("A",0)),
+      ("badge","M","Modified",gard_status_color("M",1)),
+      ("badge","D","Deleted",gard_status_color("D",1)),
+      ("badge","R","Renamed",gard_status_color("R",0)),
+      ("badge","C","Copied",gard_status_color("C",0)),
+      ("badge","T","Type changed",gard_status_color("T",1)),
+      ("badge","U","Untracked",gard_status_color("U",1)),
+      ("badge","!","Conflict",gard_status_color("!",0)),
+      ("caption","","Color can depend on S or W.",MUTED),
+      ("divider","","",""),
+      ("caption","","Changes inside this folder",BAR_FG),
+      ("color","Mint","staged changes",gard_status_color("M",0)),
+      ("color","Yellow","unstaged changes",gard_status_color("M",1)),
+      ("color","Red","deletion or conflict",gard_status_color("D",1)),
+      ("color","Gray","untracked",gard_status_color("U",1)),
+    ])
+    height=max(1,r-4)
+    self.home_help_max=max(0,len(entries)-height)
+    self.home_help_scroll=min(self.home_help_scroll,self.home_help_max)
+    for yy,(role,k,l,style) in enumerate(entries[self.home_help_scroll:self.home_help_scroll+height],3):
+     if role=="head":
+      title=cut("╭─ "+k+" ",w-1)
+      put(yy,x,title+"─"*max(0,w-cells(title)-1)+"╮",accent,w)
+     elif role=="end":put(yy,x,"╰"+"─"*(w-2)+"╯",accent,w)
+     elif role=="divider":put(yy,x,"│"+"─"*(w-2)+"│",accent+";2",w)
+     elif role!="gap":
+      put(yy,x,"│"+" "*(w-2)+"│",accent,w)
+      if role=="shortcut":
+       put(yy,x+2,k,style+";1",10)
+       rtl=visual(l);put(yy,max(x+12,x+w-cells(rtl)-2),rtl,BAR_FG,max(1,w-14))
+      elif role in ("pair","badge"):
+       put(yy,x+2,k,style+";1",1);put(yy,x+5,l,style if role=="badge" else BAR_FG,w-6)
+      elif role=="color":
+       put(yy,x+2,"●",style+";1",1)
+       put(yy,x+5,k,style+";1",cells(k))
+       start=x+5+cells(k)
+       put(yy,start,": "+l,BAR_FG,max(1,x+w-1-start))
+      else:put(yy,x+2,l,style,w-3)
+    hints=[("Esc / F1","Close help"),("Ctrl+Q",quit_label)]
+    if self.home_help_max:hints.insert(0,("↑ ↓","Scroll"))
+    ribbon(hints,status=f"{self.home_help_scroll*100//self.home_help_max}%" if self.home_help_max else "")
+    flush_header()
+    send(f"{CSI}?2026h"+s+f"{CSI}?2026l" if KITTY_KEYS else s);return
    if self.mode=="still" and self.text_path.suffix.lower()==".svg":lines=(("e / Ctrl+E","ویرایش منبع اس‌وی‌جی"),)+lines
    w=min(64,c-4);x=max(2,(c-w)//2+1);y=3
    put(y,x,"╭"+"─"*(w-2)+"╮",accent,w)
@@ -1371,32 +1755,41 @@ class UI:
   elif self.mode=="settings":
    for y in range(1,r+1):row(y)
    band(1,"Settings",menu=True)
-   entries=[];keys=list(khat_settings.OPTIONS)
-   groups=(("Default editor",("editor",)),("Git and review",("git-diff","git-show","pr-diff","pr-view","git-log","git-status")),
-           ("Search and output",("rg","find","printf","typescript")))
-   for title,members in groups:
-    entries.append(("head",title))
-    entries.extend(("item",k) for k in members if k in keys)
-    entries.append(("tail",""))
+   entries=khat_settings.preference_entries();keys=setting_keys()
+   names=khat_settings.PREFERENCE_LABELS
    chosen=next((i for i,f in enumerate(entries) if f==("item",keys[self.settings_index])),0)
-   h=max(1,r-6);self.settings_scroll=max(0,min(self.settings_scroll,chosen))
-   if chosen>=self.settings_scroll+h:self.settings_scroll=chosen-h+1
+   h=max(1,r-6);max_scroll=max(0,len(entries)-h)
+   self.settings_scroll=min(max_scroll,max(0,min(self.settings_scroll,chosen)))
+   if chosen>=self.settings_scroll+h:self.settings_scroll=min(max_scroll,chosen-h+1)
    w=min(79,c-4);x=max(2,(c-w)//2+1);self.settings_rows={}
-   put(2,x,"Khat shell preferences only · system defaults unchanged",MUTED,w)
+   put(2,x,"Interactive Zsh only · pipes and redirects stay unchanged",MUTED,w)
    for y,(kind,value) in enumerate(entries[self.settings_scroll:self.settings_scroll+h],4):
     if kind=="head":
      title=cut("╭─ "+value+" ",w-1)
      put(y,x,title+"─"*max(0,w-cells(title)-1)+"╮",VIOLET,w)
     elif kind=="tail":put(y,x,"╰"+"─"*(w-2)+"╯",VIOLET,w)
+    elif kind in ("note","sub"):
+     put(y,x,"│"+" "*(w-2)+"│",VIOLET,w)
+     put(y,x+3,value,VIOLET+";1" if kind=="sub" else MUTED,w-6)
     else:
-     idx=keys.index(value);state=self.settings_toggles.get(value,"—")
+     idx=keys.index(value)
+     changes=self.settings_pending
+     state=changes.get(value,self.home_lang if value==HOME_LANG_KEY else self.settings_toggles.get(value,"—"))
      sel=idx==self.settings_index
-     put(y,x,"│"+" "*(w-2)+"│",PICK+";"+VIOLET if sel else MUTED,w)
-     put(y,x+2,("› " if sel else "  ")+khat_settings.OPTIONS[value],MINT if sel else BAR_FG,w-12)
-     put(y,x+w-8,f"[{state.upper()}]",MINT+";1" if state=="on" else MUTED,6)
+     put(y,x,"│"+" "*(w-2)+"│",PICK+";"+VIOLET if sel else VIOLET,w)
+     fg=MINT if sel else BAR_FG
+     prefix=("› " if sel else "  ")+names[value]
+     put(y,x+2,prefix,fg,w-12)
+     if value==HOME_LANG_KEY:
+      column=x+2+cells(prefix)+3
+      if column+cells("زبان خانه")<x+w-11:
+       put(y,column-3," / ",fg,3)
+       put(y,column,visual("زبان خانه"),fg,x+w-11-column)
+     display={"fa":"Persian","en":"English"}.get(state,state.upper()) if value==HOME_LANG_KEY else state.upper()
+     put(y,x+w-11,("*" if value in changes else " ")+f"[{display}]",MINT+";1" if state=="on" or value==HOME_LANG_KEY else MUTED,10)
      self.settings_rows[y]=idx
    if self.notice:put(r-2,x,safe(self.notice),VIOLET,w)
-   ribbon((("↑ ↓","Select"),("Space / Enter","Toggle"),("Esc","Back"),("Ctrl+Q","Quit")))
+   ribbon((("↑ ↓","Move"),("Space","Toggle"),("Ctrl+S","Apply"),("Esc","Back")))
   elif self.mode=="landing":
    for y in range(1,r+1):row(y)
    band(1,"Khat Home")
@@ -1411,8 +1804,9 @@ class UI:
    if logo_h:
     logo_w=max(10,round(29*logo_h/8))
     image=("logo",self.logo,LOGOID,(c-logo_w)//2+1,title-logo_h-1,logo_w,logo_h)
-   center(title,"خط",VIOLET+";1")
-   center(title+1,"خواندن و نوشتن متن در ترمینال",MUTED)
+   english=self.home_lang=="en"
+   center(title,"Khat" if english else "خط",VIOLET+";1")
+   center(title+1,"Read and write in your terminal" if english else "خواندن و نوشتن متن در ترمینال",MUTED)
    self.landing_hits=[]
    card=min(52 if not two_lines else 36,c-6);left=(c-card)//2+1
    top_rule=title+(2 if tight else 3)
@@ -1420,36 +1814,41 @@ class UI:
    light=BAR.startswith("48;2;204")
    colors={"main":MINT,"help":MINT,"settings":VIOLET,
            "quit":"38;2;169;35;65" if light else "38;2;243;139;168"}
-   for i,(shortcut,label,desc,kind) in enumerate(HOME_ACTIONS):
+   for i,(shortcut,label,desc,kind) in enumerate(HOME_ACTIONS_EN if english else HOME_ACTIONS):
     y=top_rule+1+i*stride
     active=i==self.option
     hue=colors[kind] if active else MUTED
     bg=PICK if active else ""
     if active:put(y,left," "*card,bg,card)
-    put(y,left+card-3,shortcut,";".join(filter(None,(bg,hue,"1"))),1)
+    put(y,left+2 if english else left+card-3,shortcut,";".join(filter(None,(bg,hue,"1"))),1)
     if two_lines:
      label_v=visual(label)
      put(y,left+(card-cells(label_v))//2,label_v,";".join(filter(None,(bg,hue,"1" if active else ""))))
      center(y+1,desc,MUTED+";2")
     else:
      label_v=visual(label);desc_v=visual(desc)
-     put(y,left+1,label_v,";".join(filter(None,(bg,hue))),10)
-     put(y,left+12,desc_v,";".join(filter(None,(bg,MUTED,"2"))),card-16)
+     label_x=left+5 if english else left+1
+     desc_x=left+17 if english else left+12
+     put(y,label_x,label_v,";".join(filter(None,(bg,hue))),11 if english else 10)
+     put(y,desc_x,desc_v,";".join(filter(None,(bg,MUTED,"2"))),max(0,left+card-desc_x-(1 if english else 4)))
     self.landing_hits.append((i,y,left,left+card-1))
     if two_lines:self.landing_hits.append((i,y+1,left,left+card-1))
    bottom_rule=top_rule+1+4*stride+(2 if two_lines else 1)
    put(bottom_rule,left,"─"*card,MUTED+";2",card)
    credit_y=bottom_rule+2
-   author=visual("توسعه داده شده توسط پویا بهرامی")
+   author_name="Built by Pouya Bahrami" if english else "توسعه داده شده توسط پویا بهرامی"
+   author=visual(author_name)
    label=" GitHub ↗ "
    if credit_y<=r-3:
     if cells(label)+cells(author)+4<=c:
      x=max(2,(c-cells(label)-cells(author)-2)//2+1)
-     put(credit_y,x+cells(label)+2,author,MUTED)
-     s+=f"{ESC}]8;;{GITHUB}{ST}"+at(credit_y,x,label,BAR+";"+MINT+";1",cells(label))+f"{ESC}]8;;{ST}"
-     self.credit_hit=(credit_y,x,x+cells(label)-1)
-    else:center(credit_y,"توسعه داده شده توسط پویا بهرامی",MUTED)
-    center(credit_y+1,"نسخه: "+VERSION,FAINT+";"+MUTED)
+     author_x=x if english else x+cells(label)+2
+     link_x=x+cells(author)+2 if english else x
+     put(credit_y,author_x,author,MUTED)
+     s+=f"{ESC}]8;;{GITHUB}{ST}"+at(credit_y,link_x,label,BAR+";"+MINT+";1",cells(label))+f"{ESC}]8;;{ST}"
+     self.credit_hit=(credit_y,link_x,link_x+cells(label)-1)
+    else:center(credit_y,author_name,MUTED)
+    center(credit_y+1,("Version: " if english else "نسخه: ")+VERSION,FAINT+";"+MUTED)
    keys=[("↑ ↓","Select"),("Enter","Open"),("F1","Help")]
    if self.menu_return or RETURN_MENU:keys.append(("Esc","Back"))
    ribbon(keys+[("Ctrl+Q",quit_label)])
@@ -1525,18 +1924,43 @@ class UI:
    put(3,3,"Files",PICK+";"+VIOLET+";1")
    count=len(self.items)-(1 if self.items and self.items[0][0]==".." else 0)
    count_label=str(max(0,count))
-   put(3,self.list_w-cells(count_label)-1,count_label,PICK+";"+MUTED)
+   marked=bool(self.gard_marks or self.gard_descendants) and self.list_w>=20
+   put(3,self.list_w-cells(count_label)-(6 if marked else 1),count_label,PICK+";"+MUTED)
+   if marked:
+    put(3,self.list_w-3,"S W",PICK+";"+MUTED,3)
+    if self.list_w>=25:
+     legend="S Staged · W Worktree"
+     if self.gard_descendants:
+      legend+=" · ● Changes inside" if self.list_w>=43 else ""
+      if self.list_w<43:legend="S/W · ● Changes inside"
+     put(4,3,legend,MUTED,self.list_w-4)
    height=r-6
    if self.index<self.offset:self.offset=self.index
    if self.index>=self.offset+height:self.offset=self.index-height+1
    for y,(entry,k) in enumerate(self.items[self.offset:self.offset+height],5):
     i=self.offset+y-5;enabled=k!="-";active=i==self.index
     badge=icon_for(entry,k)
-    label=("› " if active else "  ")+badge+" "+visual(entry)
-    if k=="dir":label+="/"
-    style=(PICK+";"+MINT+";1") if active else (VIOLET if k=="dir" else FAINT if not enabled else "")
-    if active:label+= " "*max(0,self.list_w-cells(label))
-    put(y,1,label,style,self.list_w)
+    icon=("› " if active else "  ")+badge+" "
+    label=visual(entry)+("/" if k=="dir" else "")
+    pair=self.gard_marks.get(entry,("", ""))
+    badges=[(code,i) for i,code in enumerate(pair) if code]
+    descendant=self.gard_descendants.get(entry) if k=="dir" and entry!=".." else None
+    status_width=5 if marked else 0
+    background=PICK+";" if active else ""
+    if active:put(y,1," "*self.list_w,PICK,self.list_w)
+    icon_style=MINT+";1" if active else VIOLET if k=="dir" else FAINT if not enabled else MUTED
+    put(y,1,icon,background+icon_style)
+    best=max(badges,key=lambda mark:gard_status_rank(*mark),default=descendant)
+    tint=gard_status_color(*best) if best is not None else (MINT if active else VIOLET if k=="dir" else FAINT if not enabled else "")
+    name_x=cells(icon)+1
+    put(y,name_x,label,";".join(filter(None,(PICK if active else "",tint,"1" if active else ""))),
+        max(0,self.list_w-status_width-name_x+1))
+    if status_width:
+     x=self.list_w-status_width+2
+     for code,slot in badges:
+      put(y,x+slot*2,code,background+gard_status_color(code,slot)+";1",1)
+     if descendant and not badges:
+      put(y,x+1,"●",background+gard_status_color(*descendant)+";1",1)
    if c-self.list_w>=25:
     px=self.list_w+3
     for y in range(4,r-1):put(y,self.list_w+1,"│",MUTED+";2")
@@ -1562,7 +1986,9 @@ class UI:
        data,w,h=self.preview
        image=(self.preview_key,data,PREVIEWID,px,5,w,h)
       else:put(6,px,visual("تصویر ثابت  |  Enter برای باز کردن"),MUTED,c-px)
-     elif k=="-":put(6,px,visual("پیش‌نمایش موجود نیست  |  o برای باز کردن"),MUTED,c-px)
+     elif k=="-":
+      deleted="D" in getattr(self,"gard_marks",{}).get(name,()) and not (self.path/name).exists()
+      put(6,px,"Deleted from worktree" if deleted else visual("پیش‌نمایش موجود نیست  |  o برای باز کردن"),MUTED,c-px)
      elif k in ("txt","md"):
       p=self.path/name
       if self.preview and k=="md":
@@ -1577,7 +2003,37 @@ class UI:
          if k!="txt" or custom or not styled(i,px,i-6,c-px):
           if p.suffix.lower() in HTML:html_raw(i,px,line,c-px)
           else:put(i,px,visual(line[:512].expandtabs(2)),MINT if k=="md" and line.startswith("#") else "",c-px)
-   ribbon((("Enter","Open"),("Backspace","Parent"),("o","Open externally"),(MENU_LABEL,"Home"),("? / F1","Help"),("Ctrl+Q",quit_label)))
+   ribbon((("Enter","Open"),("a","Actions"),("d","Diff"),("Backspace","Parent"),("o","Open externally"),(MENU_LABEL,"Home"),("? / F1","Help"),("Ctrl+Q",quit_label)))
+   if self.gard_dialog:
+    image=None
+    width=min(67,c-6);left=1+(c-width)//2;top=max(3,(r-8)//2)
+    edge="│";panel=BAR+";"+BAR_FG
+    def box(y,text="",tone=BAR_FG):
+     text=cut(text,width-4)
+     put(y,left,edge+" "+text+" "*max(1,width-3-cells(text))+edge,BAR+";"+tone,width)
+    action=self.gard_dialog
+    title={"menu":"File actions","file":"New file","folder":"New folder","rename":"Rename","trash":"Move to Trash"}[action]
+    frame=title+" "
+    put(top,left,"╭─ "+frame+"─"*max(0,width-4-cells(frame))+"╮",BAR+";"+VIOLET,width)
+    if action=="menu":
+     for i,label in enumerate(gard_files.ACTIONS):
+      selected=i==self.gard_choice
+      box(top+1+i,("› " if selected else "  ")+str(i+1)+"  "+label,MINT+";1" if selected else BAR_FG)
+     box(top+5,"1–4 Choose · Enter Open · Esc Cancel",MUTED)
+     last=6
+    elif action=="trash":
+     name=self.gard_source[0].name
+     box(top+1,visual(name),BAR_FG+";1")
+     box(top+2,visual(compact_label(str(self.gard_source[0].parent),width-4,"/")),MUTED)
+     box(top+3,self.gard_error or "1 Move to Trash  ·  Esc Cancel","38;2;243;139;168")
+     last=4
+    else:
+     name=visual(self.gard_name);rtl=next((ud.bidirectional(ch) for ch in self.gard_name if ud.bidirectional(ch) in ("L","R","AL")),"L")!="L"
+     box(top+1,"Name:",MUTED)
+     box(top+2,("▏"+name) if rtl else (name+"▏"),MINT+";1" if self.gard_replace else BAR_FG)
+     box(top+3,self.gard_error or "Enter Save  ·  Esc Cancel",MUTED)
+     last=4
+    put(top+last,left,"╰"+"─"*(width-2)+"╯",BAR+";"+VIOLET,width)
   key=image[0:1]+image[2:] if image else None
   # Erase an old placement on selection, view change, resize or before a child
   # program draws. Uploaded logo pixels stay transparent in Ghostty.
@@ -1599,6 +2055,8 @@ class UI:
        if size!=self.old_size:
         self.old_size=size;self.dirty=True;self.force=True;self.cancel()
        self.list_w=max(25,min(size.columns//2,58)) if size.columns>=64 else size.columns
+       if self.mode=="settings" and not self.settings_pending and khat_settings.fingerprint()!=self.settings_stamp:
+        self.read_settings();self.dirty=True
        self.maybe_refresh_text()
        if self.find_pending:
         self.find_pending=False;self.seek_text()
@@ -1612,6 +2070,7 @@ class UI:
         if data==b"\x1b" and select.select([t.fd],[],[],.035)[0]:data+=os.read(t.fd,8192)
         self.input(data)
      if self.want:
+      viewport=(self.index,self.offset,self.horizontal,self.reader_details_scroll) if self.mode=="reader" else None
       self.cancel()
       child_env=dict(os.environ)
       if self.mode=="reader" and self.reader_selection is not None:
@@ -1619,9 +2078,28 @@ class UI:
        self.reader_selection=None
       if self.mode in ("text","still") and self.want[1:2]==["negar"]:
        child_env["MICRO_RTL_PARENT_MDD"]="1"
-      try:subprocess.run(self.want,check=False,env=child_env)
-      except OSError:self.notice="باز کردن بخش انتخاب‌شده ممکن نشد"
+       if getattr(self,"nama_selection",None):
+        child_env["KHAT_KHAN_LINE"], child_env["KHAT_KHAN_EXPECT"], child_env["KHAT_SELECT_RANGE"]=self.nama_selection
+        self.nama_selection=None
+      try:
+       if self.want_reader is None:
+        subprocess.run(self.want,check=False,env=child_env)
+       else:
+        command,root,label,remote,*read_only=self.want_reader
+        self.want_reader=None
+        child_env["KHAT_COMMAND_LABEL"]=label
+        if remote or any(read_only):child_env["KHAT_DIFF_READ_ONLY"]="1"
+        with tempfile.TemporaryFile(buffering=0) as output:
+         subprocess.run(command,cwd=root,stdout=output,stderr=subprocess.DEVNULL,
+                        timeout=15 if remote else 5,check=True)
+         output.seek(0)
+         if not output.read(1):self.notice="No changes in this view"
+         else:
+          output.seek(0)
+          subprocess.run(self.want,stdin=output,cwd=root,check=False,env=child_env)
+      except (OSError,subprocess.SubprocessError):self.notice="Could not open this view"
       self.want=None
+      if viewport is not None:self.index,self.offset,self.horizontal,self.reader_details_scroll=viewport
       if self.mode=="text":self.refresh_text()
    finally:self.cancel()
 
@@ -1679,6 +2157,9 @@ def reader(source):
   except (OSError,subprocess.SubprocessError):root=None
  app=UI("reader",Path.cwd())
  app.reader_kind,app.reader_rows,app.reader_root=mode,out,root
+ app.reader_readonly=os.environ.get("KHAT_DIFF_READ_ONLY")=="1"
+ if app.reader_readonly:app.reader_root=None
+ app.reader_pr_url=next((x.expected for x in out if x.kind=="pr-title"),None) if os.environ.get("KHAT_PR_ACTION")=="1" else None
  app.reader_command=label
  app.reader_selection=None
  app.reader_numbers=max(3,min(7,max((len(str(max(row.old or 0,row.new or 0))) for row in out),default=3)))

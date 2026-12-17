@@ -104,7 +104,7 @@ def reader_shortcut(key):
  else:raw=key;flags=0
  # Apple Persian sends و on the physical M key; Apple Persian QWERTY
  # sends م and the system ISIRI layout sends پ.
- aliases={"و":"m","م":"m","پ":"m","ئ":"m","د":"n","أ":"N","ٔ":"N","ع":"e","ث":"e","ق":"q","چ":"]","ج":"["}
+ aliases={"و":"m","م":"m","پ":"m","ئ":"m","د":"n","أ":"N","ٔ":"N","ع":"e","ث":"e","ق":"q","چ":"]","ج":"[","ی":"d","ي":"d"}
  try:mapped=aliases.get(raw.decode("utf-8"))
  except UnicodeError:return key
  if mapped:return (mapped.upper() if flags else mapped).encode()
