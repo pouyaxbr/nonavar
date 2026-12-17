@@ -1924,15 +1924,13 @@ class UI:
    put(3,3,"Files",PICK+";"+VIOLET+";1")
    count=len(self.items)-(1 if self.items and self.items[0][0]==".." else 0)
    count_label=str(max(0,count))
-   marked=bool(self.gard_marks or self.gard_descendants) and self.list_w>=20
+   marked=self.gard_in_git and self.list_w>=20
    put(3,self.list_w-cells(count_label)-(6 if marked else 1),count_label,PICK+";"+MUTED)
    if marked:
     put(3,self.list_w-3,"S W",PICK+";"+MUTED,3)
     if self.list_w>=25:
      legend="S Staged · W Worktree"
-     if self.gard_descendants:
-      legend+=" · ● Changes inside" if self.list_w>=43 else ""
-      if self.list_w<43:legend="S/W · ● Changes inside"
+     legend=(legend+" · ● Changes inside") if self.list_w>=43 else "S/W · ● Changes inside"
      put(4,3,legend,MUTED,self.list_w-4)
    height=r-6
    if self.index<self.offset:self.offset=self.index

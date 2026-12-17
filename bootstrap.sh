@@ -32,7 +32,7 @@ if [[ "$platform" == darwin-arm64 ]]; then
 else
   actual=$(/usr/bin/sha256sum "$work/nonavar.tar.gz" | awk '{print $1}')
 fi
-[[ "$actual" == "6e4398edf2dbf98e4739ef45e84798fd5da4c465fb8642361f7256b398db95ea" ]] || fail "NoNavar installer archive checksum mismatch."
+[[ "$actual" == "4d6d8b7f647e42a5fd39b706275d1590b4dfd859b27eea98e4ef075d89c4f1d8" ]] || fail "NoNavar installer archive checksum mismatch."
 mkdir "$work/source"
 /usr/bin/tar -xzf "$work/nonavar.tar.gz" --strip-components=1 -C "$work/source"
 [[ -r "$work/source/scripts/install.sh" ]] || fail "The download did not contain the installer."

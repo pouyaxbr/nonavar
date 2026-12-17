@@ -66,7 +66,7 @@ if [[ -e "$prefix" || -L "$prefix" ]]; then
   existing=$(cat "$prefix/.release-sha256")
   if [[ "$existing" != "$digest" ]]; then
     case "$platform/$khat_version/$existing" in
-      darwin-arm64/2.0.0/2872029868eb45401119d7ce2219b3f1469be8304d06348deed5515872b8d437|linux-x86_64/2.0.0/2cbb692c66f484759b06bc1043d24456e5555c8b47f056a36d996b33701e7e20) ;;
+      darwin-arm64/2.0.0/2872029868eb45401119d7ce2219b3f1469be8304d06348deed5515872b8d437|linux-x86_64/2.0.0/2cbb692c66f484759b06bc1043d24456e5555c8b47f056a36d996b33701e7e20|darwin-arm64/2.0.0/16c01e8a8f254773b815b2278f6b0c361e263b3cbe97fe7b31211a4486fe02a7|linux-x86_64/2.0.0/05b693d4ec96cdfcc53395245db849e22fba7884df69019183c121f8aedf6875) ;;
       *) fail "Existing install was left unchanged: $prefix" ;;
     esac
   fi
